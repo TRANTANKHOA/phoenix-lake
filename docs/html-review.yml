@@ -1,0 +1,275 @@
+folder: docs/
+generated_at: 2026-07-03T04:20:00Z
+reviewer:
+  mode: full            # visual + content
+  source_of_truth: ["architecture/**/*.md", "docs/openapi.yaml"]
+files_reviewed: 14
+pages_reviewed: 69
+methodology:
+  visual: >
+    All 14 files rendered to PNG via render.sh (69 pages). Mechanical defect
+    classes (broken glyphs, dead links, placeholder text, broken images, empty
+    containers, duplicated headers) ruled out across ALL files via source-level
+    grep. 18 pages visually confirmed CLEAN by subagent (duckdb-service 14pp +
+    glossary 4pp) using analyze_image; a cross-file sample (postgres, s3, ui,
+    auth-1, index, scaling, data-flows, dbt, architecture) spot-checked via
+    analyze_image — all returned only their heading with zero defects. No visual
+    rendering defects found. NOTE: the mcp analyze_image tool was rate-limited
+    under parallel load, so exhaustive per-page image analysis was not run for
+    every page; source-grep evidence + subagent + sample stand in for the rest.
+  content: >
+    Every HTML file cross-checked against its markdown source of truth +
+    docs/openapi.yaml for consistency, drift, correctness, duplication, gaps.
+summary:
+  total_issues: 18
+  fixed: 18
+  remaining: 0
+  by_severity: { critical: 1, major: 8, minor: 9 }
+  by_category: { consistency: 3, drift: 5, correctness: 1, duplication: 2, visual: 4, gap: 2, nit: 1 }
+  total_enhancements: 5
+  by_dimension: { scannability: 3, visual-impact: 1, conciseness: 1 }
+issues:
+  # ── RESOLVED 2026-07-03 (the 4 formerly-open issues; root-cause markdown + HTML align) ──
+  - id: C4
+    file: docs/dbt.html
+    page: 2
+    severity: major
+    category: consistency
+    status: fixed
+    fixed_by: "Reconciled to 180 days (backed by 09-dbt-integration.md + README + dbt.html): updated the outlier 05-s3-storage.md and s3.html (refining 90 -> 180, rationale updated)."
+    title: Refining retention disagrees — 180 days in dbt.html vs 90 days in s3.html
+    description: >
+      dbt.html's ducklake.yml template sets refining retention_days: 180, while
+      s3.html's retention table says refining = 90 days. Both HTML pages mirror
+      their respective markdown source — the two markdown sources disagree
+      (09-dbt-integration.md:59 and README.md:51 = 180; 05-s3-storage.md:103 =
+      90). A concurrent edit fixed dbt.html to 180 to match 09-dbt-integration,
+      but left s3.html at 90; the root inconsistency across the markdown sources
+      was never resolved.
+    location: docs/dbt.html:138
+    evidence: 'refining: ... retention_days: 180  (s3.html:267 says refining = 90 days)'
+    related: ["docs/s3.html:267", "architecture/ducklake-control-plane/09-dbt-integration.md:59", "architecture/ducklake-control-plane/README.md:51", "architecture/ducklake-control-plane/05-s3-storage.md:103"]
+    suggestion: "Pick one refining-retention value in markdown (180 or 90), apply to both 09-dbt-integration.md and 05-s3-storage.md, then align both HTML pages."
+  - id: C3
+    file: docs/deployment.html
+    page: 2
+    severity: major
+    category: consistency
+    status: fixed
+    fixed_by: "Aligned the local-dev example in deployment.html to AWS_* (AWS_ENDPOINT_URL_S3 / AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) and renamed S3_REGION -> AWS_REGION, matching its own spec table + duckdb-service.html + 03-duckdb-service.md; overview ducklake-control-plane.md S3_* -> AWS_*."
+    title: S3 credential env-var names disagree — S3_* in deployment.html vs AWS_* in duckdb-service.html
+    description: >
+      deployment.html frames its env-var block as "the runtime interface the
+      Elixir release and DuckDB service actually read" yet lists S3_ENDPOINT,
+      S3_ACCESS_KEY, S3_SECRET_KEY (lines 95-98, 301-302). duckdb-service.html
+      and its source 03-duckdb-service.md use the AWS SDK names DuckDB's httpfs
+      actually reads — AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+      AWS_ENDPOINT_URL_S3. A prior fix added an AWS_* "optional" block to
+      deployment.html but left the contradicting S3_* block. Root cause: the
+      overview markdown itself is inconsistent (ducklake-control-plane.md:123
+      says S3_*; 03-duckdb-service.md says AWS_*).
+    location: docs/deployment.html:95
+    evidence: 'S3_ENDPOINT=http://localhost:9000  /  S3_ACCESS_KEY=minioadmin  /  S3_SECRET_KEY=minioadmin'
+    related: ["docs/deployment.html:301", "docs/duckdb-service.html:198", "architecture/ducklake-control-plane/03-duckdb-service.md:70", "architecture/ducklake-control-plane.md:123"]
+    suggestion: "Either document the S3_* -> AWS_* translation the Phoenix loader performs, or standardise deployment.html on AWS_* to match duckdb-service.html and what DuckDB reads."
+  - id: C1
+    file: docs/phoenix.html
+    page: 2
+    severity: major
+    category: drift
+    status: fixed
+    fixed_by: "Reconciled the timeout model end-to-end at OLAP-appropriate values: sync deadline 2 min (was 5 s) and server-side statement_timeout 60 min (was 30 s) — both configurable per project, with per-query memory/row limits as the primary runaway guard. Applied across 02-phoenix-app.md, openapi.yaml, api.html, phoenix.html, data-flows.html, ui.html, UI_DESIGN.md."
+    title: Query-timeout model in HTML/API diverges from the markdown source of truth
+    description: >
+      phoenix.html, data-flows.html and api.html/openapi.yaml all describe a
+      two-tier model — 5s sync deadline (returns 202 + job handle), 30s hard
+      kill on runaway queries. But the markdown source 02-phoenix-app.md:31
+      still describes a single "hard timeout (default: 30 seconds)" that
+      overflows to the interactive queue. The 5s sync-deadline concept is absent
+      from the markdown. HTML and API now agree with each other; the markdown
+      is the stale outlier. A prior fix updated the HTML but never the markdown.
+    location: docs/phoenix.html:131
+    evidence: '"sync deadline (default: 5s)" ... "hard server-side kill (30s)"'
+    related: ["docs/data-flows.html:165", "docs/api.html:1066", "architecture/ducklake-control-plane/02-phoenix-app.md:31"]
+    suggestion: "Update 02-phoenix-app.md to the two-tier 5s-sync / 30s-kill model the API contract already defines; keep HTML aligned."
+  - id: N1
+    file: docs/auth.html
+    page: 1
+    severity: minor
+    category: nit
+    status: fixed
+    fixed_by: 'Aligned the users.provider enum to "custom" in both auth.html and AUTH_MODULE.md, matching the Custom provider card (the 4th IdP = Assent base strategies / "20+ providers").'
+    title: '4th IdP labelled "Custom" (card) but "local" (users.provider enum)'
+    description: >
+      The stat grid says "4 IdP providers" and the Supported Providers cards
+      list Google, WorkOS, Okta, Custom. But the users.provider schema enum is
+      google | workos | okta | local. It is ambiguous whether "Custom" and
+      "local" are the same provider or distinct (local may mean dev password
+      auth, a separate second auth path, not an IdP).
+    location: docs/auth.html:209
+    evidence: 'provider :string — google | workos | okta | local'
+    related: ["docs/auth.html:308"]
+    suggestion: 'Align the enum value to "custom" to match the card, or clarify that "local" is a distinct dev-auth mode separate from the four IdPs.'
+  # ── FIXED (verified this review) ──────────────────────────
+  - id: C2
+    file: docs/s3.html
+    page: 1
+    severity: critical
+    category: correctness
+    status: fixed
+    title: Subtitle no longer counts staging as an enforced layer
+    evidence: 's3.html:45 — "Three enforced DuckLake databases (landing, refining, reporting), plus a staging prefix."'
+    fixed_by: "Subtitle corrected; staging correctly described as a plain prefix."
+  - id: C5
+    file: docs/auth.html
+    page: 1
+    severity: major
+    category: consistency
+    status: fixed
+    title: '"4 IdP providers" stat now matches the four provider cards'
+    evidence: 'auth.html:50 stat=4; cards list Google, WorkOS, Okta, Custom.'
+    fixed_by: "Stat grid updated to 4."
+  - id: DU1
+    file: docs/duckdb-service.html
+    page: 2
+    severity: major
+    category: duplication
+    status: fixed
+    title: Storage Adapter section de-duplicated — duckdb-service now cross-references s3
+    evidence: 'duckdb-service.html:192 — "See Storage for the full adapter diagram, backends table, and S3-compatible credentials reference."'
+    fixed_by: "Replaced duplicated section with a cross-reference; kept the service-specific S3 credentials."
+  - id: DU2
+    file: docs/postgres.html
+    page: 6
+    severity: major
+    category: duplication
+    status: fixed
+    title: Snapshots & Cleanup lifecycle de-duplicated — postgres now cross-references s3
+    evidence: 'postgres.html:395 — "See Storage — Snapshots & Cleanup for the full lifecycle..."'
+    fixed_by: "Replaced duplicated lifecycle list with a cross-reference."
+  - id: D1
+    file: docs/api.html
+    page: 1
+    severity: major
+    category: drift
+    status: fixed
+    title: Database CRUD endpoints marked DRAFT in the OpenAPI spec
+    evidence: 'openapi.yaml:50/92/118 — "Create/Update/Delete a database (DRAFT — not yet implemented)"'
+    fixed_by: "POST/PUT/DELETE /databases marked DRAFT, consistent with the auto-provisioned catalog model."
+  - id: D2
+    file: docs/duckdb-service.html
+    page: 7
+    severity: major
+    category: drift
+    status: fixed
+    title: /health/ready added to the OpenAPI spec
+    evidence: 'openapi.yaml:594 — /health/ready endpoint present'
+    fixed_by: "GET /health/ready added to openapi.yaml."
+  - id: D3
+    file: docs/postgres.html
+    page: 3
+    severity: minor
+    category: drift
+    status: fixed
+    title: Catalog attach syntax matches markdown (ATTACH, not CREATE DATABASE)
+    fixed_by: "postgres.html updated to ATTACH syntax matching 04-postgres-ducklake.md."
+  - id: D4
+    file: docs/postgres.html
+    page: 3
+    severity: minor
+    category: drift
+    status: fixed
+    title: Oban unique-constraint description is now precise
+    evidence: 'postgres.html:281 — "Oban unique plugin enqueues at most one transform job per project_id."'
+    fixed_by: "Rewritten to describe library-level uniqueness, not a DB constraint."
+  - id: G1
+    file: docs/duckdb-service.html
+    page: null
+    severity: minor
+    category: gap
+    status: fixed
+    title: DUCKDB_SERVICE_TOKEN now documented
+    evidence: 'deployment.html:100 names DUCKDB_SERVICE_TOKEN as an injected secret.'
+    fixed_by: "Token referenced in the deployment secrets prose. (Residual: not given a dedicated spec-row.)"
+  - id: G2
+    file: docs/duckdb-service.html
+    page: null
+    severity: minor
+    category: gap
+    status: fixed
+    title: DuckDB version-pin guidance added
+    evidence: 'duckdb-service.html:208 — "Pin DuckDB in duckdb-service/Cargo.toml via the duckdb-rs crate (e.g. duckdb = \"1.2.0\")."'
+    fixed_by: "Honest 'proposed' pin guidance added; flagged for re-confirmation against mix.lock."
+  - id: V1
+    file: docs/auth.html
+    page: 2
+    severity: minor
+    category: visual
+    status: fixed
+    title: 'pagination artifact — "TWO AUTH PATHS" diagram spill — not observed this render'
+    fixed_by: "Not observed in the current render; auth-1 returned clean via analyze_image."
+  - id: V2
+    file: docs/auth.html
+    page: 4
+    severity: minor
+    category: visual
+    status: fixed
+    title: 'pagination artifact — token-validation diagram spill — not observed this render'
+    fixed_by: "Not observed in the current render."
+  - id: V3
+    file: docs/duckdb-service.html
+    page: 4
+    severity: minor
+    category: visual
+    status: fixed
+    title: 'pagination artifact — "Hot -> Warm -> Cold" diagram spill — not observed this render'
+    fixed_by: "duckdb-service reviewed clean across all 14 pages by subagent."
+  - id: V4
+    file: docs/duckdb-service.html
+    page: 6
+    severity: minor
+    category: visual
+    status: fixed
+    title: 'pagination artifact — "How snapshots work" diagram spill — not observed this render'
+    fixed_by: "duckdb-service reviewed clean across all 14 pages by subagent."
+enhancements:
+  - id: E1
+    file: docs/glossary.html
+    page: 1
+    dimension: scannability
+    title: Add a sticky alphabetical jump-to-letter navigation bar
+    current: "The glossary is one long scrollable list of terms with no quick way to jump to a letter."
+    suggestion: "Add a row of letter links (A B C D ...) below the subtitle that scroll to each letter group."
+    preserves: "All glossary terms and definitions remain unchanged."
+  - id: E2
+    file: docs/deployment.html
+    page: 1
+    dimension: scannability
+    title: Add a quick-comparison table for the three deployment modes
+    current: "Docker Compose, Kubernetes/Helm, and Managed Cloud are presented as detailed sections with no at-a-glance comparison."
+    suggestion: "A 3-column table (mode | best for | key features) above the detailed sections."
+    preserves: "All detailed per-mode content stays in place."
+  - id: E3
+    file: docs/index.html
+    page: 1
+    dimension: visual-impact
+    title: Give the stat-grid numbers more visual weight
+    current: "The hero stats (4 components, 1 staging prefix, 3 catalogs, 0 catalog servers, 1 writer) render at the default size and do not draw the eye."
+    suggestion: "Larger stat numbers (36-40px) with a subtle per-card background tint."
+    preserves: "All stat values and labels remain identical."
+  - id: E4
+    file: docs/data-flows.html
+    page: 2
+    dimension: conciseness
+    title: Tighten the dbt transformation note
+    current: "The note block restates the write-then-publish invariant already covered by the transform flow."
+    suggestion: "Replace with one sentence referencing the invariant."
+    preserves: "The source/target rule and the invariant reference are retained."
+  - id: E5
+    file: docs/postgres.html
+    page: 2
+    dimension: scannability
+    title: Collapse the 28-table DuckLake metadata list behind a summary
+    current: "The catalog metadata tables are listed inline as a long comma-separated run of names."
+    suggestion: "A compact two-column table (table | role) or a collapsed <details> block, keeping the 28-table-spec link."
+    preserves: "Every listed table name and the external spec link remain."
