@@ -64,7 +64,7 @@ implementation. No new API surface is designed here.
     (aws-cli 2.42.2) creating bucket `phoenix-lake` + `staging/` prefix
   - `nginx-duckdb.conf`: simple upstream over the two duckdb services (used
     only under the `scale` profile)
-- **Status**: open
+- **Status**: complete
 - **Depends on**: none
 
 #### Task 2: Ecto migrations + app metadata schema
