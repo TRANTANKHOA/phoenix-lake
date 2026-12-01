@@ -18,75 +18,108 @@ services:
       timeout: 5s
       retries: 5
 
-  minio:
-    image: minio/minio
-    container_name: phoenix-lake-minio
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+  # S3-compatible object store. SeaweedFS replaces MinIO, whose images were
+  # removed from Docker Hub (Oct 2025). All-in-one `server -s3` mode: master
+  # + volume + filer + S3 gateway (:8333), master UI on :9333. Without an
+  # -s3.config the gateway accepts any non-empty credentials — dev-only
+  # trust domain, same as the old minioadmin/minioadmin.
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    container_name: phoenix-lake-s3
+    command: server -s3 -dir=/data -volume.max=0 -master.volumeSizeLimitMB=1024
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "8333:8333"
+      - "9333:9333"
     volumes:
-      - minio_data:/data
+      - s3_data:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9333/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
+  # One-shot: create the bucket and the staging/ prefix (S3 prefixes are
+  # implicit; a .keep object pins it). Landing/refining/reporting prefixes
+  # are created by the DuckLake ATTACH at duckdb-service boot (M1 Task 5).
+  # aws-cli replaces minio/mc (also gone from Docker Hub).
+  s3-init:
+    image: amazon/aws-cli:2.42.2
+    container_name: phoenix-lake-s3-init
+    environment:
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+    depends_on:
+      s3:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      aws --endpoint-url http://s3:8333 s3api create-bucket --bucket phoenix-lake &&
+      aws --endpoint-url http://s3:8333 s3api put-object --bucket phoenix-lake --key staging/.keep &&
+      echo 's3 ready: bucket phoenix-lake + staging/ prefix'"
+
+  # Compute plane. Speaks HTTP on 6321 (not the Postgres wire protocol), so
+  # the old 5432 publish collided with postgres. Single replica in M1:
+  # in-process job state means a round-robin LB would misroute cancel/poll.
   duckdb-1:
     build:
       context: ./duckdb-service
       dockerfile: Dockerfile
     container_name: phoenix-lake-duckdb-1
+    expose:
+      - "6321"
     environment:
       DUCKDB_MEMORY_LIMIT: "4GB"
       DUCKDB_THREADS: "4"
+      DUCKDB_HTTP_PORT: "6321"
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: phoenix_lake_dev
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://s3:8333
       S3_BUCKET: phoenix-lake
       S3_ACCESS_KEY: minioadmin
       S3_SECRET_KEY: minioadmin
     depends_on:
       postgres:
         condition: service_healthy
-      minio:
+      s3:
         condition: service_healthy
 
+  # Horizontal read scaling — only with `--profile scale` (M1 runs one replica).
   duckdb-2:
+    profiles: ["scale"]
     build:
       context: ./duckdb-service
       dockerfile: Dockerfile
     container_name: phoenix-lake-duckdb-2
+    expose:
+      - "6321"
     environment:
       DUCKDB_MEMORY_LIMIT: "4GB"
       DUCKDB_THREADS: "4"
+      DUCKDB_HTTP_PORT: "6321"
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: phoenix_lake_dev
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://s3:8333
       S3_BUCKET: phoenix-lake
       S3_ACCESS_KEY: minioadmin
       S3_SECRET_KEY: minioadmin
     depends_on:
       postgres:
         condition: service_healthy
-      minio:
+      s3:
         condition: service_healthy
 
   duckdb-lb:
+    profiles: ["scale"]
     image: nginx:alpine
     container_name: phoenix-lake-duckdb-lb
-    ports:
-      - "5432:5432"
+    expose:
+      - "6321"
     volumes:
       - ./nginx-duckdb.conf:/etc/nginx/nginx.conf:ro
     depends_on:
@@ -102,9 +135,9 @@ services:
       - "4000:4000"
     environment:
       DATABASE_URL: ecto://postgres:postgres@postgres/phoenix_lake_dev
-      DUCKDB_HOST: duckdb-lb
-      DUCKDB_PORT: 5432
-      S3_ENDPOINT: http://minio:9000
+      DUCKDB_HOST: duckdb-1
+      DUCKDB_PORT: 6321
+      S3_ENDPOINT: http://s3:8333
       S3_BUCKET: phoenix-lake
       S3_ACCESS_KEY: minioadmin
       S3_SECRET_KEY: minioadmin
@@ -112,9 +145,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      duckdb-lb:
+      s3:
+        condition: service_healthy
+      duckdb-1:
         condition: service_started
 
 volumes:
   postgres_data:
-  minio_data:
+  s3_data:

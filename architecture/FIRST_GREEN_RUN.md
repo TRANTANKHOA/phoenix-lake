@@ -59,8 +59,9 @@ implementation. No new API surface is designed here.
     second 5432 publish
   - App env: `DUCKDB_HOST: duckdb-1`, `DUCKDB_PORT: 6321`; add
     `depends_on: minio: service_healthy`
-  - Add a `minio-init` service (`minio/mc`) creating bucket `phoenix-lake`
-    with `staging/` prefix
+  - MinIO images are gone from Docker Hub (Oct 2025) — S3 is now SeaweedFS
+    4.56 (`server -s3`, gateway :8333) with an `s3-init` one-shot
+    (aws-cli 2.42.2) creating bucket `phoenix-lake` + `staging/` prefix
   - `nginx-duckdb.conf`: simple upstream over the two duckdb services (used
     only under the `scale` profile)
 - **Status**: open

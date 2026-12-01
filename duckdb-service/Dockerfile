@@ -1,21 +1,7 @@
-# Stage 1: Build Rust binary with pg_wire
-FROM rust:1.78-slim AS builder
-
-RUN apt-get update && apt-get install -y cmake pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-
-RUN cargo build --release
-
-# Stage 2: Runtime
-FROM debian:bookworm-slim
-
-RUN apt-get update && apt-get install -y ca-certificates libssl3 && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /app/target/release/duckdb-service /usr/local/bin/duckdb-service
-
-EXPOSE 5432
-
-CMD ["duckdb-service"]
+# Placeholder so `docker compose up` (and `--profile scale`) builds succeed
+# before the real service lands. The previous Dockerfile targeted an abandoned
+# pg_wire / Postgres-wire-protocol design on 5432; the architecture specifies
+# an HTTP (Axum) service on 6321 — see architecture/FIRST_GREEN_RUN.md Task 5,
+# which replaces this with a multi-stage Rust build.
+FROM alpine:3.20
+CMD ["sleep", "infinity"]

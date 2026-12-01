@@ -27,21 +27,6 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-      minio:
-        image: minio/minio
-        command: server /data --console-address ":9001"
-        env:
-          MINIO_ROOT_USER: minioadmin
-          MINIO_ROOT_PASSWORD: minioadmin
-        ports:
-          - 9000:9000
-          - 9001:9001
-        options: >-
-          --health-cmd "curl -f http://localhost:9000/minio/health/live"
-          --health-interval 30s
-          --health-timeout 20s
-          --health-retries 3
-
     steps:
       - uses: actions/checkout@v4
 
@@ -57,16 +42,12 @@ jobs:
 
       - name: Wait for services
         run: |
-          echo "Waiting for Postgres..."
-          for i in $(seq 1 30); do
-            pg_isready -h localhost -p 5432 -U postgres && break
-            sleep 1
-          done
-          echo "Waiting for MinIO..."
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:9000/minio/health/live && break
-            sleep 1
-          done
+          # No manual polling: Actions gates step start on service-container
+          # healthchecks (postgres above), and the old pg_isready loop could
+          # never work — it is not preinstalled on ubuntu runners. The S3
+          # service (SeaweedFS) was removed with MinIO's Docker Hub exit and
+          # returns via docker compose in M1 Task 8 — architecture/FIRST_GREEN_RUN.md.
+          echo "Postgres healthy (service healthcheck)"
 
       - name: Initialize Postgres
         env:
