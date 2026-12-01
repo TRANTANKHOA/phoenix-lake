@@ -69,11 +69,13 @@ def create_dummy_parquet(num_rows=10):
 # ============================================================
 
 class TestHealth:
+    # id: API-001
     def test_health_returns_200(self):
         status, body = api("GET", "/health")
         assert status == 200
         assert body["status"] == "healthy"
 
+    # id: API-002
     def test_health_reports_services(self):
         status, body = api("GET", "/health")
         assert status == 200
@@ -87,21 +89,25 @@ class TestHealth:
 # ============================================================
 
 class TestDatabases:
+    # id: API-003
     def test_list_databases(self):
         status, body = api("GET", "/databases")
         assert status == 200
         assert "databases" in body
         assert isinstance(body["databases"], list)
 
+    # id: API-004
     def test_get_database(self):
         status, body = api("GET", "/databases/landing")
         assert status == 200
         assert body["name"] == "landing"
 
+    # id: API-005
     def test_get_nonexistent_database(self):
         status, body = api("GET", "/databases/does_not_exist")
         assert status == 404
 
+    # id: API-006
     def test_create_database(self):
         status, body = api("POST", "/databases", json={
             "name": "test_db",
@@ -113,10 +119,12 @@ class TestDatabases:
         # Cleanup
         api("DELETE", "/databases/test_db")
 
+    # id: API-007
     def test_create_database_missing_name(self):
         status, body = api("POST", "/databases", json={"description": "no name"})
         assert status == 400
 
+    # id: API-008
     def test_update_database(self):
         # Create first
         api("POST", "/databases", json={"name": "update_test"})
@@ -130,12 +138,14 @@ class TestDatabases:
         # Cleanup
         api("DELETE", "/databases/update_test")
 
+    # id: API-009
     def test_delete_database(self):
         api("POST", "/databases", json={"name": "delete_test"})
         status, body = api("DELETE", "/databases/delete_test")
         assert status == 200
         assert body["status"] == "deleted"
 
+    # id: API-010
     def test_delete_nonexistent_database(self):
         status, body = api("DELETE", "/databases/ghost_db")
         assert status == 404
@@ -146,18 +156,21 @@ class TestDatabases:
 # ============================================================
 
 class TestTables:
+    # id: API-011
     def test_list_tables(self):
         status, body = api("GET", "/table")
         assert status == 200
         assert "tables" in body
         assert isinstance(body["tables"], list)
 
+    # id: API-012
     def test_list_tables_filter_by_database(self):
         status, body = api("GET", "/table?database=landing")
         assert status == 200
         for table in body["tables"]:
             assert table["database"] == "landing"
 
+    # id: API-013
     def test_create_table(self):
         status, body = api("POST", "/table", json={
             "name": "test_users",
@@ -175,6 +188,7 @@ class TestTables:
         # Cleanup
         api("DELETE", "/table/landing/test_users")
 
+    # id: API-014
     def test_get_table_with_schema(self):
         # Create first
         api("POST", "/table", json={
@@ -195,10 +209,12 @@ class TestTables:
         # Cleanup
         api("DELETE", "/table/landing/schema_test")
 
+    # id: API-015
     def test_get_nonexistent_table(self):
         status, body = api("GET", "/table/landing/ghost_table")
         assert status == 404
 
+    # id: API-016
     def test_update_table(self):
         api("POST", "/table", json={
             "name": "update_table_test",
@@ -215,6 +231,7 @@ class TestTables:
         # Cleanup
         api("DELETE", "/table/landing/update_table_test")
 
+    # id: API-017
     def test_delete_table(self):
         api("POST", "/table", json={
             "name": "delete_table_test",
@@ -226,10 +243,12 @@ class TestTables:
         assert status == 200
         assert body["status"] == "deleted"
 
+    # id: API-018
     def test_delete_nonexistent_table(self):
         status, body = api("DELETE", "/table/landing/ghost")
         assert status == 404
 
+    # id: API-019
     def test_create_table_missing_columns(self):
         status, body = api("POST", "/table", json={
             "name": "bad_table",
@@ -243,6 +262,7 @@ class TestTables:
 # ============================================================
 
 class TestQuery:
+    # id: API-020
     def test_sync_query(self):
         status, body = api("POST", "/query", json={
             "sql": "SELECT 1 as num, 'hello' as msg",
@@ -254,6 +274,7 @@ class TestQuery:
         assert "rows" in body
         assert body["row_count"] >= 1
 
+    # id: API-021
     def test_async_query_returns_202(self):
         status, body = api("POST", "/query", json={
             "sql": "SELECT * FROM generate_series(1, 1000000)",
@@ -263,10 +284,12 @@ class TestQuery:
         assert status == 202
         assert "job_id" in body
 
+    # id: API-022
     def test_query_missing_sql(self):
         status, body = api("POST", "/query", json={"database": "landing"})
         assert status == 400
 
+    # id: API-023
     def test_get_async_query_results(self):
         # Start async query
         status, body = api("POST", "/query", json={
@@ -286,6 +309,7 @@ class TestQuery:
             assert b["status"] == "succeed"
             assert "result" in b
 
+    # id: API-024
     def test_cancel_query(self):
         # Start async query
         status, body = api("POST", "/query", json={
@@ -300,6 +324,7 @@ class TestQuery:
             assert s == 200
             assert b["status"] == "cancelled"
 
+    # id: API-025
     def test_get_nonexistent_query(self):
         status, body = api("GET", "/query/nonexistent-id")
         assert status == 404
@@ -310,6 +335,7 @@ class TestQuery:
 # ============================================================
 
 class TestIngest:
+    # id: API-026
     def test_upload_parquet(self):
         path = create_dummy_parquet(10)
         if path is None:
@@ -324,10 +350,12 @@ class TestIngest:
 
         os.unlink(path)
 
+    # id: API-027
     def test_upload_missing_file(self):
         status, body = api("POST", "/ingest", json={})
         assert status in (400, 422)
 
+    # id: API-028
     def test_get_ingest_status(self):
         path = create_dummy_parquet(5)
         if path is None:
@@ -350,6 +378,7 @@ class TestIngest:
 
         os.unlink(path)
 
+    # id: API-029
     def test_cancel_ingest(self):
         path = create_dummy_parquet(100000)
         if path is None:
@@ -369,6 +398,7 @@ class TestIngest:
 
         os.unlink(path)
 
+    # id: API-030
     def test_get_nonexistent_ingest(self):
         status, body = api("GET", "/ingest/nonexistent-id")
         assert status == 404
@@ -379,24 +409,28 @@ class TestIngest:
 # ============================================================
 
 class TestJobs:
+    # id: API-031
     def test_list_jobs(self):
         status, body = api("GET", "/job")
         assert status == 200
         assert "jobs" in body
         assert isinstance(body["jobs"], list)
 
+    # id: API-032
     def test_list_jobs_filter_by_status(self):
         status, body = api("GET", "/job?status=failed")
         assert status == 200
         for job in body["jobs"]:
             assert job["status"] == "failed"
 
+    # id: API-033
     def test_list_jobs_filter_by_queue(self):
         status, body = api("GET", "/job?queue=ingest")
         assert status == 200
         for job in body["jobs"]:
             assert job["queue"] == "ingest"
 
+    # id: API-034
     def test_get_job(self):
         # Create a job first (via query)
         s, b = api("POST", "/query", json={
@@ -411,10 +445,12 @@ class TestJobs:
             assert b2["id"] == job_id
             assert b2["status"] in ("queued", "running", "succeed", "failed")
 
+    # id: API-035
     def test_get_nonexistent_job(self):
         status, body = api("GET", "/job/nonexistent-id")
         assert status == 404
 
+    # id: API-036
     def test_cancel_job(self):
         s, b = api("POST", "/query", json={
             "sql": "SELECT * FROM generate_series(1, 10000000)",
@@ -428,6 +464,7 @@ class TestJobs:
             assert s2 == 200
             assert b2["status"] == "cancelled"
 
+    # id: API-037
     def test_retry_job(self):
         # This test assumes there's a failed job in the system
         # In practice, you'd create one via a failing query
@@ -455,12 +492,14 @@ class TestJobs:
 # ============================================================
 
 class TestErrors:
+    # id: API-038
     def test_invalid_json(self):
         status, body = api("POST", "/query",
             data="not json",
             headers={"Content-Type": "application/json"})
         assert status == 400
 
+    # id: API-039
     def test_unknown_path(self):
         status, body = api("GET", "/nonexistent/path")
         assert status == 404

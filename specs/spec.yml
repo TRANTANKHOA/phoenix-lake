@@ -1,0 +1,701 @@
+# Phoenix Lake — hierarchical Given/When/Then specs
+# YAML subset: 2-space indents; key: value; key: | block scalars; - lists; # comments.
+# Hierarchy: optional `parent: <id>` (at most one); peers share a parent.
+# Tests: `path` or `path#anchor` (anchor = an `id:` in the test file).
+# status: draft specs may omit tests; everything else must link at least one.
+#
+# Conventions for this project:
+# - Test anchors are `# id: API-NNN` comments in tests/test_api.py (stable ids,
+#   independent of pytest function names).
+# - status "test-first" = spec and tests written, implementation pending;
+#   flip to "verified" as test groups go green against a live stack.
+#   "draft" = designed in architecture/, no tests yet (auth).
+# - phase maps to architecture/IMPLEMENTATION_HIERARCHY.md (2 = Phoenix core,
+#   4 = API layer).
+version: 1
+project: "Phoenix Lake"
+specs:
+  - id: SPEC-001
+    title: "Health endpoint reports overall service status"
+    type: behavior
+    aspect: health
+    attributes:
+      status: test-first
+      priority: p1
+      phase: 2
+    given: |
+      The API service is running with its backing services reachable
+    when: |
+      A client calls GET /health
+    then:
+      - Responds 200
+      - Body status is healthy
+    tests:
+      - tests/test_api.py#API-001
+  - id: SPEC-002
+    title: "Health reports per-service connectivity"
+    type: behavior
+    aspect: health
+    attributes:
+      status: test-first
+      priority: p1
+      phase: 2
+    parent: SPEC-001
+    given: |
+      The API service is running with DuckDB, Postgres and S3 reachable
+    when: |
+      A client calls GET /health
+    then:
+      - Body includes a duckdb key with a connected or healthy value
+      - Body includes a postgres key with a connected or healthy value
+      - Body includes an s3 key with a connected or healthy value
+    tests:
+      - tests/test_api.py#API-002
+  - id: SPEC-003
+    title: "Databases are listable"
+    type: behavior
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      At least one database exists
+    when: |
+      A client calls GET /databases
+    then:
+      - Responds 200
+      - Body contains a databases list
+    tests:
+      - tests/test_api.py#API-003
+  - id: SPEC-004
+    title: "A database is retrievable by name"
+    type: behavior
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      The landing database exists
+    when: |
+      A client calls GET /databases/landing
+    then:
+      - Responds 200
+      - Body name is landing
+    tests:
+      - tests/test_api.py#API-004
+  - id: SPEC-005
+    title: "Unknown database name returns 404"
+    type: constraint
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-004
+    given: |
+      No database named does_not_exist exists
+    when: |
+      A client calls GET /databases/does_not_exist
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-005
+  - id: SPEC-006
+    title: "A database is created with a name and description"
+    type: behavior
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      No database named test_db exists
+    when: |
+      A client posts to /databases with a name and description
+    then:
+      - Responds 201
+      - Body echoes the new database name
+    tests:
+      - tests/test_api.py#API-006
+  - id: SPEC-007
+    title: "Database creation without a name is rejected"
+    type: constraint
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-006
+    given: |
+      The client submits a database payload with no name field
+    when: |
+      A client posts to /databases
+    then:
+      - Responds 400
+    tests:
+      - tests/test_api.py#API-007
+  - id: SPEC-008
+    title: "Database metadata is updatable"
+    type: behavior
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A database named update_test exists
+    when: |
+      A client puts to /databases/update_test with a new description
+    then:
+      - Responds 200
+      - Body carries the updated description
+    tests:
+      - tests/test_api.py#API-008
+  - id: SPEC-009
+    title: "A database is deletable"
+    type: behavior
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A database named delete_test exists
+    when: |
+      A client calls DELETE /databases/delete_test
+    then:
+      - Responds 200
+      - Body status is deleted
+    tests:
+      - tests/test_api.py#API-009
+  - id: SPEC-010
+    title: "Deleting an unknown database returns 404"
+    type: constraint
+    aspect: catalog
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-009
+    given: |
+      No database named ghost_db exists
+    when: |
+      A client calls DELETE /databases/ghost_db
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-010
+  - id: SPEC-011
+    title: "Tables are listable"
+    type: behavior
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      At least one table exists
+    when: |
+      A client calls GET /table
+    then:
+      - Responds 200
+      - Body contains a tables list
+    tests:
+      - tests/test_api.py#API-011
+  - id: SPEC-012
+    title: "Table listing filters by database"
+    type: behavior
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    parent: SPEC-011
+    given: |
+      Tables exist in the landing database
+    when: |
+      A client calls GET /table with database set to landing
+    then:
+      - Responds 200
+      - Every returned table belongs to the landing database
+    tests:
+      - tests/test_api.py#API-012
+  - id: SPEC-013
+    title: "A table is created with typed columns"
+    type: behavior
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      The landing database exists
+    when: |
+      A client posts to /table with a name and a columns list of typed columns
+    then:
+      - Responds 201
+      - Body echoes the table name and database
+      - Body columns match the submitted schema
+    tests:
+      - tests/test_api.py#API-013
+  - id: SPEC-014
+    title: "Table creation without columns is rejected"
+    type: constraint
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-013
+    given: |
+      The client submits a table payload with no columns
+    when: |
+      A client posts to /table
+    then:
+      - Responds 400
+    tests:
+      - tests/test_api.py#API-019
+  - id: SPEC-015
+    title: "Table schema is retrievable"
+    type: behavior
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A table with at least two columns exists in landing
+    when: |
+      A client calls GET /table/landing/schema_test
+    then:
+      - Responds 200
+      - Body includes the column definitions
+    tests:
+      - tests/test_api.py#API-014
+  - id: SPEC-016
+    title: "Unknown table returns 404"
+    type: constraint
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-015
+    given: |
+      No table named ghost_table exists in landing
+    when: |
+      A client calls GET /table/landing/ghost_table
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-015
+  - id: SPEC-017
+    title: "Table metadata is updatable"
+    type: behavior
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A table named update_table_test exists in landing
+    when: |
+      A client puts to /table/landing/update_table_test with a new description
+    then:
+      - Responds 200
+      - Body carries the updated description
+    tests:
+      - tests/test_api.py#API-016
+  - id: SPEC-018
+    title: "A table is deletable"
+    type: behavior
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A table named delete_table_test exists in landing
+    when: |
+      A client calls DELETE /table/landing/delete_table_test
+    then:
+      - Responds 200
+      - Body status is deleted
+    tests:
+      - tests/test_api.py#API-017
+  - id: SPEC-019
+    title: "Deleting an unknown table returns 404"
+    type: constraint
+    aspect: tables
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-018
+    given: |
+      No table named ghost exists in landing
+    when: |
+      A client calls DELETE /table/landing/ghost
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-018
+  - id: SPEC-020
+    title: "Synchronous query returns columns and rows"
+    type: behavior
+    aspect: query
+    attributes:
+      status: test-first
+      priority: p1
+      phase: 4
+    given: |
+      The landing database is attached and a query fits within its timeout
+    when: |
+      A client posts to /query with valid SQL and ample timeout_ms
+    then:
+      - Responds 200
+      - Body includes columns rows and row_count
+      - row_count is at least 1
+    tests:
+      - tests/test_api.py#API-020
+  - id: SPEC-021
+    title: "Query without SQL is rejected"
+    type: constraint
+    aspect: query
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-020
+    given: |
+      The client submits a query payload with no sql field
+    when: |
+      A client posts to /query
+    then:
+      - Responds 400
+    tests:
+      - tests/test_api.py#API-022
+  - id: SPEC-022
+    title: "Long-running queries become async jobs"
+    type: behavior
+    aspect: query
+    attributes:
+      status: test-first
+      priority: p1
+      phase: 4
+    given: |
+      A query whose runtime exceeds the submitted timeout_ms
+    when: |
+      A client posts to /query
+    then:
+      - Responds 202
+      - Body includes a job_id for the queued work
+    tests:
+      - tests/test_api.py#API-021
+  - id: SPEC-023
+    title: "Async query results are retrievable"
+    type: behavior
+    aspect: query
+    attributes:
+      status: test-first
+      priority: p1
+      phase: 4
+    given: |
+      An async query job has been accepted
+    when: |
+      A client polls GET /query/job_id until a terminal status
+    then:
+      - Polls respond 200
+      - Final status is succeed
+      - Body includes the query result
+    tests:
+      - tests/test_api.py#API-023
+  - id: SPEC-024
+    title: "A running query can be cancelled"
+    type: behavior
+    aspect: query
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A long-running async query is executing
+    when: |
+      A client posts to /query/job_id/cancel
+    then:
+      - Responds 200
+      - Body status is cancelled
+    tests:
+      - tests/test_api.py#API-024
+  - id: SPEC-025
+    title: "Unknown query job returns 404"
+    type: constraint
+    aspect: query
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-023
+    given: |
+      No query job with the given id exists
+    when: |
+      A client calls GET /query/nonexistent-id
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-025
+  - id: SPEC-026
+    title: "Parquet upload starts an async ingest job"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: test-first
+      priority: p1
+      phase: 4
+    given: |
+      A valid Parquet file
+    when: |
+      A client uploads it to /ingest with a target table
+    then:
+      - Responds 202
+      - Body includes a job_id for the ingest work
+    tests:
+      - tests/test_api.py#API-026
+  - id: SPEC-027
+    title: "Ingest without a file is rejected"
+    type: constraint
+    aspect: ingest
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-026
+    given: |
+      The client submits an ingest request with no file part
+    when: |
+      A client posts to /ingest
+    then:
+      - Responds 400 or 422
+    tests:
+      - tests/test_api.py#API-027
+  - id: SPEC-028
+    title: "Ingest job status is pollable"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: test-first
+      priority: p1
+      phase: 4
+    given: |
+      An ingest job has been accepted
+    when: |
+      A client polls GET /ingest/job_id until a terminal status
+    then:
+      - Polls respond 200
+      - Status reaches succeed or failed
+    tests:
+      - tests/test_api.py#API-028
+  - id: SPEC-029
+    title: "A running ingest can be cancelled"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A large ingest job is executing
+    when: |
+      A client posts to /ingest/job_id/cancel
+    then:
+      - Responds 200
+      - Body status is cancelled
+    tests:
+      - tests/test_api.py#API-029
+  - id: SPEC-030
+    title: "Unknown ingest job returns 404"
+    type: constraint
+    aspect: ingest
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-028
+    given: |
+      No ingest job with the given id exists
+    when: |
+      A client calls GET /ingest/nonexistent-id
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-030
+  - id: SPEC-031
+    title: "Jobs are listable with status and queue filters"
+    type: behavior
+    aspect: jobs
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      Jobs exist across queues and statuses
+    when: |
+      A client calls GET /job optionally filtered by status or queue
+    then:
+      - Responds 200
+      - Body contains a jobs list
+      - Filtered results all match the requested status or queue
+    tests:
+      - tests/test_api.py#API-031
+      - tests/test_api.py#API-032
+      - tests/test_api.py#API-033
+  - id: SPEC-032
+    title: "A job is retrievable with its lifecycle status"
+    type: behavior
+    aspect: jobs
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A job has been submitted
+    when: |
+      A client calls GET /job/job_id
+    then:
+      - Responds 200
+      - Body id matches the requested job
+      - Body status is one of queued running succeed failed
+    tests:
+      - tests/test_api.py#API-034
+  - id: SPEC-033
+    title: "Unknown job returns 404"
+    type: constraint
+    aspect: jobs
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    parent: SPEC-032
+    given: |
+      No job with the given id exists
+    when: |
+      A client calls GET /job/nonexistent-id
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-035
+  - id: SPEC-034
+    title: "A running job can be cancelled"
+    type: behavior
+    aspect: jobs
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A long-running job is executing
+    when: |
+      A client posts to /job/job_id/cancel
+    then:
+      - Responds 200
+      - Body status is cancelled
+    tests:
+      - tests/test_api.py#API-036
+  - id: SPEC-035
+    title: "A failed job can be retried"
+    type: behavior
+    aspect: jobs
+    attributes:
+      status: test-first
+      priority: p2
+      phase: 4
+    given: |
+      A job has failed
+    when: |
+      A client posts to /job/job_id/retry
+    then:
+      - Responds 200
+      - Body status is retrying
+    tests:
+      - tests/test_api.py#API-037
+  - id: SPEC-036
+    title: "Malformed JSON body is rejected"
+    type: constraint
+    aspect: api-errors
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    given: |
+      A request body claims JSON content type but is not valid JSON
+    when: |
+      A client posts the malformed body to /query
+    then:
+      - Responds 400
+    tests:
+      - tests/test_api.py#API-038
+  - id: SPEC-037
+    title: "Unknown paths return 404"
+    type: constraint
+    aspect: api-errors
+    attributes:
+      status: test-first
+      priority: p3
+      phase: 4
+    given: |
+      The requested path matches no route
+    when: |
+      A client calls GET /nonexistent/path
+    then:
+      - Responds 404
+    tests:
+      - tests/test_api.py#API-039
+  - id: SPEC-038
+    title: "API requests require authentication"
+    type: constraint
+    aspect: auth
+    attributes:
+      status: draft
+      priority: p1
+      phase: 2
+    given: |
+      No valid credentials are presented and the target is any /v1 endpoint
+      other than health
+    when: |
+      A client calls the endpoint
+    then:
+      - Responds 401
+  - id: SPEC-039
+    title: "Bearer tokens authenticate programmatic access"
+    type: behavior
+    aspect: auth
+    attributes:
+      status: draft
+      priority: p1
+      phase: 2
+    given: |
+      An active API token has been issued for a service account
+    when: |
+      A request carries the token in the Authorization Bearer header
+    then:
+      - The token is verified by hash lookup without involving an IdP
+      - The request proceeds as the token user with its grants
+  - id: SPEC-040
+    title: "Interactive login delegates to the IdP"
+    type: behavior
+    aspect: auth
+    attributes:
+      status: draft
+      priority: p2
+      phase: 2
+    given: |
+      A browser user signs in via a configured provider such as Google or
+      WorkOS or Okta
+    when: |
+      The OAuth2 or OIDC flow completes at the callback
+    then:
+      - The user record is found or created from the IdP identity
+      - IdP groups map to a local role
+      - A session cookie authenticates subsequent requests

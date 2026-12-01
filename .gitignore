@@ -224,3 +224,6 @@ $RECYCLE.BIN/
 *.pfx
 *.cer
 .DS_Store
+
+# Session plan ledger
+.notes/

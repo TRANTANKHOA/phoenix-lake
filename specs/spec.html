@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phoenix Lake — Specs</title>
+<style>
+  :root { --bg:#f7fafc; --card:#ffffff; --text:#1a202c; --muted:#4a5568; --faint:#718096;
+    --border:#e2e8f0; --accent:#2b6cb0;
+    --shadow:0 1px 3px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.05);
+    --ok-bg:#c6f6d5; --ok-tx:#22543d; --impl-bg:#bee3f8; --impl-tx:#2a4365;
+    --warn-bg:#feebc8; --warn-tx:#744210; --bad-bg:#fed7d7; --bad-tx:#742a2a;
+    --gray-bg:#e2e8f0; --gray-tx:#4a5568;
+    --c-given:#3182ce; --c-when:#d69e2e; --c-then:#38a169; }
+  html[data-theme="dark"] { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --faint:#64748b;
+    --border:#334155; --accent:#63b3ed;
+    --shadow:0 1px 3px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.35);
+    --ok-bg:rgba(72,187,120,.16); --ok-tx:#68d391; --impl-bg:rgba(99,179,237,.16); --impl-tx:#90cdf4;
+    --warn-bg:rgba(237,137,54,.16); --warn-tx:#f6ad55; --bad-bg:rgba(245,101,101,.16); --bad-tx:#fc8181;
+    --gray-bg:rgba(160,174,192,.14); --gray-tx:#a0aec0;
+    --c-given:#63b3ed; --c-when:#f6ad55; --c-then:#68d391; }
+  html { background: var(--bg); }
+  body { font-family: system-ui, sans-serif; max-width: 1060px; margin: 0 auto;
+    padding: 24px 24px 110px; color: var(--text); }
+  header h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .summary { color: var(--muted); margin: 10px 0 24px; }
+  .summary a { color: var(--accent); }
+  .summary code { background: var(--gray-bg); color: var(--gray-tx); border-radius: 5px; padding: 1px 7px; }
+  .pill { border: 0; border-radius: 999px; padding: 2px 10px; margin: 2px 4px 2px 0;
+    font-size: 0.78rem; cursor: pointer; font-family: inherit; }
+  .pill:hover { filter: brightness(1.06); }
+  .st-verified { background: var(--ok-bg); color: var(--ok-tx); }
+  .st-implemented { background: var(--impl-bg); color: var(--impl-tx); }
+  .st-partial { background: var(--warn-bg); color: var(--warn-tx); }
+  .st-open-defect { background: var(--bad-bg); color: var(--bad-tx); }
+  .st-draft { background: var(--gray-bg); color: var(--gray-tx); }
+  .spec { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin: 12px 0; box-shadow: var(--shadow);
+    transition: transform .12s, box-shadow .12s, border-color .2s; }
+  .spec:hover { transform: translateY(-1px); }
+  .spec.child { border-left: 4px solid var(--accent); }
+  .children { margin-left: 12px; padding-left: 8px; border-left: 2px solid var(--border); }
+  .children:empty { display: none; }
+  .spec.collapsed > .children { display: none; }
+  .spec.collapsed { opacity: 0.82; }
+  .spec-head { display: flex; align-items: baseline; gap: 8px; }
+  .spec-head h3 { flex: 1; margin: 0; font-size: 1.02rem; }
+  .chev { border: 0; background: transparent; color: var(--faint); cursor: pointer;
+    font-size: 0.9rem; padding: 0 2px; line-height: 1; }
+  .chev:hover { color: var(--accent); }
+  .anchor { color: inherit; text-decoration: none; }
+  .anchor:hover { color: var(--accent); }
+  .meta { margin: 6px 0 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .badge { display: inline-block; background: var(--gray-bg); color: var(--gray-tx);
+    border-radius: 5px; padding: 1px 8px; font-size: 0.74rem; }
+  .b-type { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .b-aspect { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
+  .badge.b-st-verified { background: var(--ok-bg); color: var(--ok-tx); }
+  .badge.b-st-implemented { background: var(--impl-bg); color: var(--impl-tx); }
+  .badge.b-st-partial, .badge.b-st-blocked-ui { background: var(--warn-bg); color: var(--warn-tx); }
+  .badge.b-st-open-defect, .badge.b-st-latent-defect { background: var(--bad-bg); color: var(--bad-tx); }
+  .badge.b-st-draft, .badge.b-st-documented, .badge.b-st-informational,
+  .badge.b-st-conditional, .badge.b-st-unset { background: var(--gray-bg); color: var(--gray-tx); }
+  .parent-chip, .kids-chip { font-size: 0.74rem; background: var(--gray-bg); color: var(--gray-tx);
+    border-radius: 5px; padding: 1px 8px; white-space: nowrap; }
+  .parent-chip a { color: var(--accent); text-decoration: none; }
+  .gwt-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  @media (max-width: 720px) { .gwt-grid { grid-template-columns: 1fr; } }
+  .gwt { border-left: 3px solid; border-radius: 0 6px 6px 0; padding: 2px 0 2px 9px; }
+  .col-g { border-color: var(--c-given); } .col-a { border-color: var(--c-when); } .col-t { border-color: var(--c-then); }
+  .gwt h4 { margin: 0 0 3px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .col-g h4 { color: var(--c-given); } .col-a h4 { color: var(--c-when); } .col-t h4 { color: var(--c-then); }
+  .gwt ul { margin: 0; padding-left: 15px; }
+  .gwt li { font-size: 0.86rem; margin: 2px 0; }
+  .tests { margin-top: 10px; }
+  .tests h4 { margin: 0 0 4px; font-size: 0.7rem; text-transform: uppercase; color: var(--faint); letter-spacing: 0.06em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chips code { background: var(--gray-bg); color: var(--gray-tx); border-radius: 5px;
+    padding: 2px 7px; font-size: 0.74rem; overflow-wrap: anywhere; }
+  .none { color: var(--faint); font-size: 0.8rem; }
+  .group h2 { font-size: 1.1rem; margin: 26px 0 2px; }
+  .count { display: inline-block; background: var(--gray-bg); color: var(--gray-tx);
+    border-radius: 999px; padding: 0 9px; font-size: 0.75rem; margin-left: 7px; }
+  #ctrl { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px; box-shadow: var(--shadow); z-index: 50; }
+  .seg { display: flex; gap: 2px; background: var(--bg); border-radius: 8px; padding: 2px; }
+  .seg button { border: 0; background: transparent; padding: 3px 9px; font-size: 0.75rem;
+    border-radius: 6px; color: var(--muted); cursor: pointer; font-family: inherit; }
+  .seg button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+  .seg button:hover, .row2 button:hover { color: var(--text); }
+  .row2 { display: flex; gap: 2px; }
+  .row2 button { flex: 1; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    border-radius: 6px; padding: 4px 0; font-size: 0.9rem; }
+  .row2 button.off { opacity: 0.3; cursor: default; }
+</style>
+</head>
+<body>
+<header>
+<h1>Phoenix Lake — Specs</h1>
+<p class="summary">40 specs · <span id="statpills"><button class="pill st-draft" data-status="draft">draft: 3</button> <button class="pill st-draft" data-status="test-first">test-first: 37</button></span><br>types: behavior: 26 · constraint: 14<br>
+generated 2026-12-01 08:27 · validate OK · <a href="spec.yml"><code>specs/spec.yml</code></a></p>
+</header>
+<main id="content"></main>
+<div id="ctrl">
+  <div class="seg" id="views">
+    <button data-v="tree" class="on">Tree</button>
+    <button data-v="type">Type</button>
+    <button data-v="aspect">Aspect</button>
+    <button data-v="status">Status</button>
+  </div>
+  <div class="row2">
+    <button id="exp" title="Expand all">⤢</button>
+    <button id="col" title="Collapse all">⤡</button>
+    <button id="theme" title="Theme">◐</button>
+  </div>
+</div>
+<script>
+const SPECS = [{"id": "SPEC-001", "title": "Health endpoint reports overall service status", "type": "behavior", "aspect": "health", "parent": null, "attrs": {"status": "test-first", "priority": "p1", "phase": "2"}, "given": ["The API service is running with its backing services reachable"], "when": ["A client calls GET /health"], "then": ["Responds 200", "Body status is healthy"], "tests": ["tests/test_api.py#API-001"]}, {"id": "SPEC-002", "title": "Health reports per-service connectivity", "type": "behavior", "aspect": "health", "parent": "SPEC-001", "attrs": {"status": "test-first", "priority": "p1", "phase": "2"}, "given": ["The API service is running with DuckDB, Postgres and S3 reachable"], "when": ["A client calls GET /health"], "then": ["Body includes a duckdb key with a connected or healthy value", "Body includes a postgres key with a connected or healthy value", "Body includes an s3 key with a connected or healthy value"], "tests": ["tests/test_api.py#API-002"]}, {"id": "SPEC-003", "title": "Databases are listable", "type": "behavior", "aspect": "catalog", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["At least one database exists"], "when": ["A client calls GET /databases"], "then": ["Responds 200", "Body contains a databases list"], "tests": ["tests/test_api.py#API-003"]}, {"id": "SPEC-004", "title": "A database is retrievable by name", "type": "behavior", "aspect": "catalog", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["The landing database exists"], "when": ["A client calls GET /databases/landing"], "then": ["Responds 200", "Body name is landing"], "tests": ["tests/test_api.py#API-004"]}, {"id": "SPEC-005", "title": "Unknown database name returns 404", "type": "constraint", "aspect": "catalog", "parent": "SPEC-004", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["No database named does_not_exist exists"], "when": ["A client calls GET /databases/does_not_exist"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-005"]}, {"id": "SPEC-006", "title": "A database is created with a name and description", "type": "behavior", "aspect": "catalog", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["No database named test_db exists"], "when": ["A client posts to /databases with a name and description"], "then": ["Responds 201", "Body echoes the new database name"], "tests": ["tests/test_api.py#API-006"]}, {"id": "SPEC-007", "title": "Database creation without a name is rejected", "type": "constraint", "aspect": "catalog", "parent": "SPEC-006", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["The client submits a database payload with no name field"], "when": ["A client posts to /databases"], "then": ["Responds 400"], "tests": ["tests/test_api.py#API-007"]}, {"id": "SPEC-008", "title": "Database metadata is updatable", "type": "behavior", "aspect": "catalog", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A database named update_test exists"], "when": ["A client puts to /databases/update_test with a new description"], "then": ["Responds 200", "Body carries the updated description"], "tests": ["tests/test_api.py#API-008"]}, {"id": "SPEC-009", "title": "A database is deletable", "type": "behavior", "aspect": "catalog", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A database named delete_test exists"], "when": ["A client calls DELETE /databases/delete_test"], "then": ["Responds 200", "Body status is deleted"], "tests": ["tests/test_api.py#API-009"]}, {"id": "SPEC-010", "title": "Deleting an unknown database returns 404", "type": "constraint", "aspect": "catalog", "parent": "SPEC-009", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["No database named ghost_db exists"], "when": ["A client calls DELETE /databases/ghost_db"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-010"]}, {"id": "SPEC-011", "title": "Tables are listable", "type": "behavior", "aspect": "tables", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["At least one table exists"], "when": ["A client calls GET /table"], "then": ["Responds 200", "Body contains a tables list"], "tests": ["tests/test_api.py#API-011"]}, {"id": "SPEC-012", "title": "Table listing filters by database", "type": "behavior", "aspect": "tables", "parent": "SPEC-011", "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["Tables exist in the landing database"], "when": ["A client calls GET /table with database set to landing"], "then": ["Responds 200", "Every returned table belongs to the landing database"], "tests": ["tests/test_api.py#API-012"]}, {"id": "SPEC-013", "title": "A table is created with typed columns", "type": "behavior", "aspect": "tables", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["The landing database exists"], "when": ["A client posts to /table with a name and a columns list of typed columns"], "then": ["Responds 201", "Body echoes the table name and database", "Body columns match the submitted schema"], "tests": ["tests/test_api.py#API-013"]}, {"id": "SPEC-014", "title": "Table creation without columns is rejected", "type": "constraint", "aspect": "tables", "parent": "SPEC-013", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["The client submits a table payload with no columns"], "when": ["A client posts to /table"], "then": ["Responds 400"], "tests": ["tests/test_api.py#API-019"]}, {"id": "SPEC-015", "title": "Table schema is retrievable", "type": "behavior", "aspect": "tables", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A table with at least two columns exists in landing"], "when": ["A client calls GET /table/landing/schema_test"], "then": ["Responds 200", "Body includes the column definitions"], "tests": ["tests/test_api.py#API-014"]}, {"id": "SPEC-016", "title": "Unknown table returns 404", "type": "constraint", "aspect": "tables", "parent": "SPEC-015", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["No table named ghost_table exists in landing"], "when": ["A client calls GET /table/landing/ghost_table"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-015"]}, {"id": "SPEC-017", "title": "Table metadata is updatable", "type": "behavior", "aspect": "tables", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A table named update_table_test exists in landing"], "when": ["A client puts to /table/landing/update_table_test with a new description"], "then": ["Responds 200", "Body carries the updated description"], "tests": ["tests/test_api.py#API-016"]}, {"id": "SPEC-018", "title": "A table is deletable", "type": "behavior", "aspect": "tables", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A table named delete_table_test exists in landing"], "when": ["A client calls DELETE /table/landing/delete_table_test"], "then": ["Responds 200", "Body status is deleted"], "tests": ["tests/test_api.py#API-017"]}, {"id": "SPEC-019", "title": "Deleting an unknown table returns 404", "type": "constraint", "aspect": "tables", "parent": "SPEC-018", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["No table named ghost exists in landing"], "when": ["A client calls DELETE /table/landing/ghost"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-018"]}, {"id": "SPEC-020", "title": "Synchronous query returns columns and rows", "type": "behavior", "aspect": "query", "parent": null, "attrs": {"status": "test-first", "priority": "p1", "phase": "4"}, "given": ["The landing database is attached and a query fits within its timeout"], "when": ["A client posts to /query with valid SQL and ample timeout_ms"], "then": ["Responds 200", "Body includes columns rows and row_count", "row_count is at least 1"], "tests": ["tests/test_api.py#API-020"]}, {"id": "SPEC-021", "title": "Query without SQL is rejected", "type": "constraint", "aspect": "query", "parent": "SPEC-020", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["The client submits a query payload with no sql field"], "when": ["A client posts to /query"], "then": ["Responds 400"], "tests": ["tests/test_api.py#API-022"]}, {"id": "SPEC-022", "title": "Long-running queries become async jobs", "type": "behavior", "aspect": "query", "parent": null, "attrs": {"status": "test-first", "priority": "p1", "phase": "4"}, "given": ["A query whose runtime exceeds the submitted timeout_ms"], "when": ["A client posts to /query"], "then": ["Responds 202", "Body includes a job_id for the queued work"], "tests": ["tests/test_api.py#API-021"]}, {"id": "SPEC-023", "title": "Async query results are retrievable", "type": "behavior", "aspect": "query", "parent": null, "attrs": {"status": "test-first", "priority": "p1", "phase": "4"}, "given": ["An async query job has been accepted"], "when": ["A client polls GET /query/job_id until a terminal status"], "then": ["Polls respond 200", "Final status is succeed", "Body includes the query result"], "tests": ["tests/test_api.py#API-023"]}, {"id": "SPEC-024", "title": "A running query can be cancelled", "type": "behavior", "aspect": "query", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A long-running async query is executing"], "when": ["A client posts to /query/job_id/cancel"], "then": ["Responds 200", "Body status is cancelled"], "tests": ["tests/test_api.py#API-024"]}, {"id": "SPEC-025", "title": "Unknown query job returns 404", "type": "constraint", "aspect": "query", "parent": "SPEC-023", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["No query job with the given id exists"], "when": ["A client calls GET /query/nonexistent-id"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-025"]}, {"id": "SPEC-026", "title": "Parquet upload starts an async ingest job", "type": "behavior", "aspect": "ingest", "parent": null, "attrs": {"status": "test-first", "priority": "p1", "phase": "4"}, "given": ["A valid Parquet file"], "when": ["A client uploads it to /ingest with a target table"], "then": ["Responds 202", "Body includes a job_id for the ingest work"], "tests": ["tests/test_api.py#API-026"]}, {"id": "SPEC-027", "title": "Ingest without a file is rejected", "type": "constraint", "aspect": "ingest", "parent": "SPEC-026", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["The client submits an ingest request with no file part"], "when": ["A client posts to /ingest"], "then": ["Responds 400 or 422"], "tests": ["tests/test_api.py#API-027"]}, {"id": "SPEC-028", "title": "Ingest job status is pollable", "type": "behavior", "aspect": "ingest", "parent": null, "attrs": {"status": "test-first", "priority": "p1", "phase": "4"}, "given": ["An ingest job has been accepted"], "when": ["A client polls GET /ingest/job_id until a terminal status"], "then": ["Polls respond 200", "Status reaches succeed or failed"], "tests": ["tests/test_api.py#API-028"]}, {"id": "SPEC-029", "title": "A running ingest can be cancelled", "type": "behavior", "aspect": "ingest", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A large ingest job is executing"], "when": ["A client posts to /ingest/job_id/cancel"], "then": ["Responds 200", "Body status is cancelled"], "tests": ["tests/test_api.py#API-029"]}, {"id": "SPEC-030", "title": "Unknown ingest job returns 404", "type": "constraint", "aspect": "ingest", "parent": "SPEC-028", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["No ingest job with the given id exists"], "when": ["A client calls GET /ingest/nonexistent-id"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-030"]}, {"id": "SPEC-031", "title": "Jobs are listable with status and queue filters", "type": "behavior", "aspect": "jobs", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["Jobs exist across queues and statuses"], "when": ["A client calls GET /job optionally filtered by status or queue"], "then": ["Responds 200", "Body contains a jobs list", "Filtered results all match the requested status or queue"], "tests": ["tests/test_api.py#API-031", "tests/test_api.py#API-032", "tests/test_api.py#API-033"]}, {"id": "SPEC-032", "title": "A job is retrievable with its lifecycle status", "type": "behavior", "aspect": "jobs", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A job has been submitted"], "when": ["A client calls GET /job/job_id"], "then": ["Responds 200", "Body id matches the requested job", "Body status is one of queued running succeed failed"], "tests": ["tests/test_api.py#API-034"]}, {"id": "SPEC-033", "title": "Unknown job returns 404", "type": "constraint", "aspect": "jobs", "parent": "SPEC-032", "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["No job with the given id exists"], "when": ["A client calls GET /job/nonexistent-id"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-035"]}, {"id": "SPEC-034", "title": "A running job can be cancelled", "type": "behavior", "aspect": "jobs", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A long-running job is executing"], "when": ["A client posts to /job/job_id/cancel"], "then": ["Responds 200", "Body status is cancelled"], "tests": ["tests/test_api.py#API-036"]}, {"id": "SPEC-035", "title": "A failed job can be retried", "type": "behavior", "aspect": "jobs", "parent": null, "attrs": {"status": "test-first", "priority": "p2", "phase": "4"}, "given": ["A job has failed"], "when": ["A client posts to /job/job_id/retry"], "then": ["Responds 200", "Body status is retrying"], "tests": ["tests/test_api.py#API-037"]}, {"id": "SPEC-036", "title": "Malformed JSON body is rejected", "type": "constraint", "aspect": "api-errors", "parent": null, "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["A request body claims JSON content type but is not valid JSON"], "when": ["A client posts the malformed body to /query"], "then": ["Responds 400"], "tests": ["tests/test_api.py#API-038"]}, {"id": "SPEC-037", "title": "Unknown paths return 404", "type": "constraint", "aspect": "api-errors", "parent": null, "attrs": {"status": "test-first", "priority": "p3", "phase": "4"}, "given": ["The requested path matches no route"], "when": ["A client calls GET /nonexistent/path"], "then": ["Responds 404"], "tests": ["tests/test_api.py#API-039"]}, {"id": "SPEC-038", "title": "API requests require authentication", "type": "constraint", "aspect": "auth", "parent": null, "attrs": {"status": "draft", "priority": "p1", "phase": "2"}, "given": ["No valid credentials are presented and the target is any /v1 endpoint\nother than health"], "when": ["A client calls the endpoint"], "then": ["Responds 401"], "tests": []}, {"id": "SPEC-039", "title": "Bearer tokens authenticate programmatic access", "type": "behavior", "aspect": "auth", "parent": null, "attrs": {"status": "draft", "priority": "p1", "phase": "2"}, "given": ["An active API token has been issued for a service account"], "when": ["A request carries the token in the Authorization Bearer header"], "then": ["The token is verified by hash lookup without involving an IdP", "The request proceeds as the token user with its grants"], "tests": []}, {"id": "SPEC-040", "title": "Interactive login delegates to the IdP", "type": "behavior", "aspect": "auth", "parent": null, "attrs": {"status": "draft", "priority": "p2", "phase": "2"}, "given": ["A browser user signs in via a configured provider such as Google or\nWorkOS or Okta"], "when": ["The OAuth2 or OIDC flow completes at the callback"], "then": ["The user record is found or created from the IdP identity", "IdP groups map to a local role", "A session cookie authenticates subsequent requests"], "tests": []}];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const kidsOf = {};
+SPECS.forEach(s => { const p = s.parent || null; (kidsOf[p] = kidsOf[p] || []).push(s); });
+const stCls = v => {
+  const k = String(v).toLowerCase();
+  if (k === 'verified') return 'b-st-verified';
+  if (k === 'implemented') return 'b-st-implemented';
+  if (k === 'partial' || k === 'blocked-ui') return 'b-st-partial';
+  if (k === 'open-defect' || k === 'latent-defect') return 'b-st-open-defect';
+  return 'b-st-draft';
+};
+function cardEl(s) {
+  const kids = kidsOf[s.id] || [];
+  const el = document.createElement('section');
+  el.className = 'spec' + (s.parent ? ' child' : '');
+  el.id = s.id;
+  el.dataset.type = s.type;
+  el.dataset.aspect = s.aspect;
+  const st = (s.attrs && s.attrs.status) || 'unset';
+  el.dataset.status = st;
+  const badges = Object.entries(s.attrs || {}).map(([k, v]) => {
+    const cls = k === 'status' ? stCls(v) : 'b-' + k.replace(/_/g, '-');
+    return '<span class="badge ' + cls + '">' + esc(k) + ': ' + esc(v) + '</span>';
+  }).join('');
+  const chip = s.parent
+    ? '<span class="parent-chip">↳ child of <a href="#' + esc(s.parent) + '">' + esc(s.parent) + '</a></span>'
+    : '';
+  const kidsChip = kids.length
+    ? '<span class="kids-chip">' + kids.length + (kids.length === 1 ? ' child' : ' children') + '</span>'
+    : '';
+  const g = (lbl, key, cls) => '<div class="gwt col-' + cls + '"><h4>' + lbl + '</h4><ul>' +
+    s[key].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  const tests = s.tests.length
+    ? '<div class="tests"><h4>Tests</h4><div class="chips">' + s.tests.map(t => '<code>' + esc(t) + '</code>').join('') + '</div></div>'
+    : '<div class="tests"><h4>Tests</h4><span class="none">no tests — draft</span></div>';
+  el.innerHTML =
+    '<div class="spec-head">' +
+    (kids.length ? '<button class="chev" title="Collapse children">▾</button>' : '') +
+    '<h3><a class="anchor" href="#' + esc(s.id) + '">' + esc(s.id) + '</a> — ' + esc(s.title) + '</h3>' +
+    '</div>' +
+    '<p class="meta"><span class="badge b-type">' + esc(s.type) + '</span>' +
+    '<span class="badge b-aspect">' + esc(s.aspect) + '</span>' + badges + chip + kidsChip + '</p>' +
+    '<div class="gwt-grid">' + g('Given', 'given', 'g') + g('When', 'when', 'a') + g('Then', 'then', 't') + '</div>' +
+    tests;
+  if (kids.length) {
+    const wrap = document.createElement('div');
+    wrap.className = 'children';
+    el.appendChild(wrap);
+    const btn = el.querySelector('.chev');
+    const set = c => {
+      el.classList.toggle('collapsed', c);
+      btn.textContent = c ? '▸' : '▾';
+      btn.title = c ? 'Expand children' : 'Collapse children';
+    };
+    btn.addEventListener('click', () => set(!el.classList.contains('collapsed')));
+    el._set = set;
+  }
+  return el;
+}
+const pool = {};
+SPECS.forEach(s => pool[s.id] = cardEl(s));
+const content = document.getElementById('content');
+function build(parent, container) {
+  (kidsOf[parent] || []).forEach(s => {
+    const el = pool[s.id];
+    container.appendChild(el);
+    build(s.id, el.querySelector('.children'));
+  });
+}
+function setView(v) {
+  document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.getElementById('exp').classList.toggle('off', v !== 'tree');
+  document.getElementById('col').classList.toggle('off', v !== 'tree');
+  content.innerHTML = '';
+  if (v === 'tree') { build(null, content); return; }
+  const buckets = {};
+  SPECS.forEach(s => {
+    const k = v === 'type' ? s.type : v === 'aspect' ? s.aspect : ((s.attrs && s.attrs.status) || 'unset');
+    (buckets[k] = buckets[k] || []).push(pool[s.id]);
+  });
+  Object.keys(buckets).sort().forEach(k => {
+    const g = document.createElement('div');
+    g.className = 'group';
+    g.innerHTML = '<h2>' + esc(v) + ': ' + esc(k) + '<span class="count">' + buckets[k].length + '</span></h2>';
+    const box = document.createElement('div');
+    buckets[k].forEach(el => box.appendChild(el));
+    g.appendChild(box);
+    content.appendChild(g);
+  });
+}
+document.querySelectorAll('#views button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+document.getElementById('exp').addEventListener('click', () => Object.values(pool).forEach(el => el._set && el._set(false)));
+document.getElementById('col').addEventListener('click', () => Object.values(pool).forEach(el => el._set && el._set(true)));
+const themeBtn = document.getElementById('theme');
+const THEMES = ['auto', 'light', 'dark'];
+function setTheme(t) {
+  const eff = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+  document.documentElement.dataset.theme = eff;
+  themeBtn.textContent = eff === 'dark' ? '☀️' : '🌙';
+  themeBtn.title = 'Theme: ' + t + (t === 'auto' ? ' (now ' + eff + ')' : '');
+  try { localStorage.setItem('spec-theme', t); } catch (e) {}
+}
+themeBtn.addEventListener('click', () => {
+  let cur = 'auto';
+  try { cur = localStorage.getItem('spec-theme') || 'auto'; } catch (e) {}
+  setTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
+});
+let savedTheme = 'auto';
+try { savedTheme = localStorage.getItem('spec-theme') || 'auto'; } catch (e) {}
+setTheme(savedTheme);
+setView('tree');
+document.querySelectorAll('.pill[data-status]').forEach(p => p.addEventListener('click', () => setView('status')));
+</script>
+</body>
+</html>
