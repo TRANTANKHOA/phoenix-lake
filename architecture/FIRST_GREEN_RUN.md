@@ -77,7 +77,7 @@ implementation. No new API surface is designed here.
   - Seed the three DuckLake catalog rows (landing, refining, reporting)
   - DuckLake catalog ATTACH happens in the DuckDB service boot (Task 5), not
     here
-- **Status**: open
+- **Status**: complete
 - **Depends on**: none
 
 #### Task 3: Phoenix core `lib/`

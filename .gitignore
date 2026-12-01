@@ -20,8 +20,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -57,9 +57,9 @@ env.local
 # ====================
 # Elixir / Phoenix
 # ====================
-/_build/
+_build/
 /cover/
-/deps/
+deps/
 /doc/
 /.fetch
 erl_crash.dump

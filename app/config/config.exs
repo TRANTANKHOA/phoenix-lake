@@ -1,7 +1,8 @@
 import Config
 
 config :phoenix_lake,
-  generators: [timestamp_type: :utc_datetime]
+  generators: [timestamp_type: :utc_datetime],
+  ecto_repos: [PhoenixLake.Repo]
 
 config :phoenix_lake, PhoenixLakeWeb.Endpoint,
   url: [host: "localhost"],
