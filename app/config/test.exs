@@ -15,7 +15,7 @@ config :phoenix_lake, PhoenixLake.Repo,
 
 config :phoenix_lake, :duckdb_service,
   host: "localhost",
-  port: 8081,
+  port: 6321,
   timeout: 5_000,
   memory_limit: "1GB"
 

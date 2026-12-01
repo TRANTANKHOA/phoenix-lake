@@ -6,9 +6,9 @@ config :phoenix_lake,
 
 config :phoenix_lake, PhoenixLakeWeb.Endpoint,
   url: [host: "localhost"],
-  adapter: Phoenix.Endpoint.Cowboy2Adapter,
+  adapter: Bandit.PhoenixAdapter,
   render_errors: [
-    formats: [html: PhoenixLakeWeb.ErrorHTML, json: PhoenixLakeWeb.ErrorJSON],
+    formats: [json: PhoenixLakeWeb.ErrorJSON],
     layout: false
   ],
   pubsub_server: PhoenixLake.PubSub,

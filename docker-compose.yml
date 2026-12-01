@@ -66,8 +66,9 @@ services:
       context: ./duckdb-service
       dockerfile: Dockerfile
     container_name: phoenix-lake-duckdb-1
-    expose:
-      - "6321"
+    # published so a host-run `mix phx.server` can reach the data plane
+    ports:
+      - "6321:6321"
     environment:
       DUCKDB_MEMORY_LIMIT: "4GB"
       DUCKDB_THREADS: "4"

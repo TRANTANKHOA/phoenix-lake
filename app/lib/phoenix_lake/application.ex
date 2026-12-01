@@ -8,10 +8,10 @@ defmodule PhoenixLake.Application do
   @impl true
   def start(_type, _args) do
     children = [
-      PhoenixLake.Repo
-      # PhoenixLakeWeb.Endpoint  -- arrives in M1 Task 3
-      # {Oban, ...}              -- arrives in M1 Task 6
-      # {Phoenix.PubSub, name: PhoenixLake.PubSub}
+      PhoenixLake.Repo,
+      {Phoenix.PubSub, name: PhoenixLake.PubSub},
+      PhoenixLakeWeb.Endpoint
+      # {Oban, ...} -- arrives in M1 Task 6
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html

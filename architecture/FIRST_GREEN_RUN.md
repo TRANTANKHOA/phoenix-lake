@@ -91,7 +91,7 @@ implementation. No new API surface is designed here.
   - Application supervisor: Repo + Oban (queues `interactive`, `ingest`;
     `transform`/`maintenance` can wait)
   - Makes `mix test` compile; greens `health_controller_test.exs`
-- **Status**: open
+- **Status**: complete
 - **Depends on**: 2
 
 #### Task 4: Metadata CRUD (databases, tables)
