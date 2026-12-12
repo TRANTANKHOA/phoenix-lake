@@ -103,7 +103,7 @@ implementation. No new API surface is designed here.
   - Unknown id → 404: API-005, API-010, API-015, API-018
   - Echo rules per contract: created resource echoes name/database/columns
   - Greens controller tests + API-003..019, API-038, API-039
-- **Status**: open
+- **Status**: complete
 - **Depends on**: 3
 
 #### Task 5: DuckDB service v0
