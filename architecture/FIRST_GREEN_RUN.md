@@ -119,7 +119,7 @@ implementation. No new API surface is designed here.
     MinIO endpoint (http, path-style)
   - Memory/thread limits from env (compose already sets them)
   - Update Task 1's placeholder Dockerfile (multi-stage rust build)
-- **Status**: open
+- **Status**: complete
 - **Depends on**: 1, 2
 
 #### Task 6: Query + job endpoints (Oban wiring)
