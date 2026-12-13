@@ -134,7 +134,7 @@ implementation. No new API surface is designed here.
     get (API-034), unknown 404 (API-035), cancel (API-036), retry (API-037)
   - Status mapping module (Oban → queued/running/succeed/failed/cancelled/
     retrying) in one place
-- **Status**: open
+- **Status**: complete
 - **Depends on**: 5
 
 #### Task 7: Ingest pipeline

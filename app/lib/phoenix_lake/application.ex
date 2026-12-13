@@ -10,8 +10,10 @@ defmodule PhoenixLake.Application do
     children = [
       PhoenixLake.Repo,
       {Phoenix.PubSub, name: PhoenixLake.PubSub},
+      {Finch, name: PhoenixLake.FinchClient},
+      # Oban config lives under `config :oban` (app root), not our app env
+      {Oban, Application.get_all_env(:oban)},
       PhoenixLakeWeb.Endpoint
-      # {Oban, ...} -- arrives in M1 Task 6
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html

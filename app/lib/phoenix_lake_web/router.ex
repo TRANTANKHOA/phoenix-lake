@@ -21,5 +21,14 @@ defmodule PhoenixLakeWeb.Router do
     get "/table/:database/:table", TableController, :show
     put "/table/:database/:table", TableController, :update
     delete "/table/:database/:table", TableController, :delete
+
+    post "/query", QueryController, :create
+    get "/query/:job_id", QueryController, :show
+    post "/query/:job_id/cancel", QueryController, :cancel
+
+    get "/job", JobController, :index
+    get "/job/:id", JobController, :show
+    post "/job/:id/cancel", JobController, :cancel
+    post "/job/:id/retry", JobController, :retry
   end
 end

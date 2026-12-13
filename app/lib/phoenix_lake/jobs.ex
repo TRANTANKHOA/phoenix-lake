@@ -1,0 +1,134 @@
+defmodule PhoenixLake.Jobs do
+  @moduledoc """
+  The unified job registry behind /v1/query and /v1/job. Owns the contract
+  status vocabulary (queued | running | succeed | failed | cancelled |
+  retrying), enqueues Oban workers, and routes cancellation through to the
+  DuckDB service when a job is executing there.
+  """
+
+  import Ecto.Query
+  alias PhoenixLake.Repo
+  alias PhoenixLake.Schemas.Job
+  alias PhoenixLake.Workers.QueryWorker
+
+  # ------------------------------------------------------------------ reading
+
+  def get(id) when is_binary(id) do
+    case Repo.get(Job, id) do
+      nil -> {:error, :not_found}
+      job -> {:ok, job}
+    end
+  end
+
+  def list(opts \\ []) do
+    from(j in Job, order_by: [desc: j.updated_at])
+    |> filter_status(opts[:status])
+    |> filter_queue(opts[:queue])
+    |> Repo.all()
+  end
+
+  defp filter_status(query, nil), do: query
+  defp filter_status(query, status), do: where(query, [j], j.status == ^status)
+
+  defp filter_queue(query, nil), do: query
+  defp filter_queue(query, queue), do: where(query, [j], j.queue == ^queue)
+
+  # ---------------------------------------------------------------- creating
+
+  def enqueue_query(sql, database) do
+    id = generate_id()
+
+    with {:ok, job} <-
+           %Job{id: id, kind: "query", queue: "interactive", sql: sql, database: database}
+           |> Job.changeset(%{})
+           |> Repo.insert(),
+         {:ok, %Oban.Job{id: oban_id}} <-
+           Oban.insert(QueryWorker.new(%{"job_id" => id}), queue: :interactive) do
+      job
+      |> Job.changeset(%{oban_job_id: oban_id})
+      |> Repo.update()
+    end
+  end
+
+  # ------------------------------------------------------------ transitions
+
+  def update_status(%Job{} = job, status, result) when is_binary(status) do
+    attrs = %{status: status}
+    attrs = if status == "succeed" and is_map(result), do: Map.put(attrs, :result, result), else: attrs
+    attrs = if status == "failed" and is_map(result) and is_map_key(result, :error), do: Map.put(attrs, :error, to_string(result.error)), else: attrs
+    apply_update(job, attrs)
+  end
+
+  def mark_running(%Job{} = job) do
+    apply_update(job, %{status: "running"})
+  end
+
+  def mark_succeed(%Job{} = job, result) do
+    apply_update(job, %{status: "succeed", result: result, error: nil})
+  end
+
+  def mark_failed(%Job{} = job, error) do
+    apply_update(job, %{status: "failed", error: to_string(error)})
+  end
+
+  def set_service_job(%Job{} = job, service_job_id) do
+    apply_update(job, %{service_job_id: service_job_id})
+  end
+
+  @doc """
+  Cancel a job. Queued jobs are marked cancelled (the worker will see it and
+  stand down); running jobs are also interrupted on the DuckDB service.
+  Terminal jobs report their existing status.
+  """
+  def cancel(%Job{} = job) do
+    case job.status do
+      status when status in ["succeed", "failed"] ->
+        {:ok, job}
+
+      status when status in ["cancelled", "cancelling"] ->
+        {:ok, job}
+
+      _pending ->
+        maybe_interrupt_service(job)
+
+        apply_update(job, %{status: "cancelled"})
+    end
+  end
+
+  @doc """
+  Retry a failed or cancelled job: re-enqueue the same work under the same
+  API-facing id.
+  """
+  def retry(%Job{} = job) do
+    case job.status do
+      status when status in ["failed", "cancelled"] ->
+        with {:ok, %Oban.Job{id: oban_id}} <-
+               Oban.insert(QueryWorker.new(%{"job_id" => job.id}), queue: :interactive) do
+          apply_update(job, %{status: "retrying", oban_job_id: oban_id, service_job_id: nil})
+        end
+
+      _other ->
+        {:error, :not_retryable}
+    end
+  end
+
+  defp maybe_interrupt_service(%Job{service_job_id: nil}), do: :ok
+
+  defp maybe_interrupt_service(%Job{service_job_id: sid}) when is_binary(sid) do
+    PhoenixLake.DuckdbClient.cancel_job(sid)
+    :ok
+  end
+
+  defp apply_update(job, attrs) do
+    job
+    |> Job.changeset(attrs)
+    |> Repo.update()
+  end
+
+  defp generate_id do
+    "job_" <>
+      Integer.to_string(System.system_time(:millisecond)) <>
+      "_" <>
+      Integer.to_string(:rand.uniform(999_999))
+  end
+end

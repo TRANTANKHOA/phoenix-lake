@@ -19,5 +19,7 @@ config :phoenix_lake, :duckdb_service,
   timeout: 5_000,
   memory_limit: "1GB"
 
+config :oban, testing: :manual
+
 config :logger, level: :warning
 config :phoenix, :plug_init_mode, :runtime

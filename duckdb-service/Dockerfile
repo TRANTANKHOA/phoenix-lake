@@ -9,9 +9,11 @@ COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 RUN cargo build --release
 
-FROM debian:bookworm-slim
+# runtime must match the builder's glibc (rust:1-slim is on trixie;
+# bookworm's glibc 2.36 cannot load the built binary)
+FROM debian:trixie-slim
 
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y ca-certificates libstdc++6 && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/target/release/duckdb-service /usr/local/bin/duckdb-service
 

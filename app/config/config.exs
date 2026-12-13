@@ -23,6 +23,8 @@ config :logger, :console,
 
 config :phoenix, :json_library, Jason
 
-config :oban, repo: PhoenixLake.Repo
+config :oban,
+  repo: PhoenixLake.Repo,
+  queues: [interactive: 10, ingest: 5]
 
 import_config "#{config_env()}.exs"
