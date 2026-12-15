@@ -84,7 +84,6 @@ erl_crash.dump
 *.so
 *.dylib
 mix.lock
-config/runtime.exs
 .mnesia/
 
 # ====================

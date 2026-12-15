@@ -20,8 +20,12 @@ defmodule PhoenixLake.Jobs do
     end
   end
 
+  # never select `result` here: stored async-query results can be millions
+  # of rows; loading them all at once OOM-killed the app in-container
+  @list_fields [:id, :kind, :status, :queue, :table_name, :error, :created_at, :updated_at]
+
   def list(opts \\ []) do
-    from(j in Job, order_by: [desc: j.updated_at])
+    from(j in Job, order_by: [desc: j.updated_at], select: map(j, ^@list_fields))
     |> filter_status(opts[:status])
     |> filter_queue(opts[:queue])
     |> Repo.all()

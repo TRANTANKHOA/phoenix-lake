@@ -1,5 +1,7 @@
 # Stage 1: Build Elixir release
-FROM hexpm/elixir:1.17.2-erlang-27.0-debian-bookworm-20240612 AS builder
+# dated hexpm snapshots get pruned — refresh via
+# https://hub.docker.com/v2/repositories/hexpm/elixir/tags?name=-debian-bookworm
+FROM hexpm/elixir:1.18.6-erlang-27.3.4.21-debian-bookworm-20261123 AS builder
 
 RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
 
@@ -14,8 +16,8 @@ COPY app/priv ./priv
 ENV MIX_ENV=prod
 RUN mix release
 
-# Stage 2: Runtime — stateless Oban workers + Phoenix
-# No DuckDB binary needed. Workers submit SQL to DuckDB service via Postgres protocol.
+# Stage 2: Runtime — Phoenix + stateless Oban workers. No DuckDB binary
+# here: workers talk to the duckdb-service over HTTP (:6321).
 FROM python:3.12-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -24,17 +26,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-# Install dbt-core + dbt-postgres (for connecting to DuckDB service via Postgres wire protocol)
+# dbt lands with Phase 7; kept here so later phases don't need a rebuild
 RUN pip install --no-cache-dir dbt-core dbt-postgres
 
-# Install Elixir runtime from builder
-COPY --from=builder /app/_build/prod/rel/phoenix_lake ./app
-
+# Install Elixir runtime from builder (WORKDIR first: COPY ./app is
+# relative to it — this bit us once, the release landed in /)
 ENV HOME=/home/app
-RUN useradd -m -d /home/app app && chown -R app:app /home/app
-USER app
-
+RUN useradd -m -d /home/app app
 WORKDIR /home/app
+
+COPY --from=builder /app/_build/prod/rel/phoenix_lake ./app
+RUN chown -R app:app /home/app
+USER app
 
 EXPOSE 4000
 

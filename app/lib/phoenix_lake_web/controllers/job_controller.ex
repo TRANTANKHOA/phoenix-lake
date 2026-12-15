@@ -41,8 +41,17 @@ defmodule PhoenixLakeWeb.JobController do
     end
   end
 
+  # builds from the slim list select (plain maps, no result field present)
   defp list_data(job) do
-    Map.take(data(job), [:id, :status, :queue, :kind, :created_at, :updated_at, :error])
+    %{
+      id: job.id,
+      status: job.status,
+      queue: job.queue,
+      kind: job.kind,
+      created_at: job.created_at,
+      updated_at: job.updated_at,
+      error: Map.get(job, :error)
+    }
   end
 
   defp data(job) do

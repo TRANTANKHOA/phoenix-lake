@@ -31,7 +31,9 @@ Greenfield "minimum viable lakehouse" — Elixir/Phoenix as control plane, DuckD
 ├── duckdb-service/             # Compute engine (Rust)
 ├── architecture/               # Design docs (source of truth)
 ├── docs/                       # HTML documentation site
-├── tests/                      # Python integration tests
+├── tests/                      # Python integration tests (39, spec-linked)
+├── specs/                      # specs/spec.yml + rendered spec.html (Spec Gate CI)
+├── scripts/                    # vendored spec validators + coverage gate
 ├── Dockerfile                  # Phoenix app container
 ├── docker-compose.yml          # Local development
 └── .github/workflows/          # CI/CD

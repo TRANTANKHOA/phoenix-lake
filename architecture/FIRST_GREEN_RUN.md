@@ -158,7 +158,7 @@ implementation. No new API surface is designed here.
   - Flip spec statuses per green aspect (`test-first → verified`), re-render
     `specs/spec.html` in the same commit (Spec Gate enforces freshness)
   - README: add `specs/` + `scripts/` to the project structure table
-- **Status**: open
+- **Status**: complete
 - **Depends on**: 4, 6, 7
 
 ### Checkpoints

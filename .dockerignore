@@ -1,0 +1,11 @@
+.git
+.venv
+.notes
+app/deps
+app/_build
+duckdb-service/target
+docs
+architecture
+tests
+scripts
+specs
