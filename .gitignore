@@ -83,7 +83,6 @@ erl_crash.dump
 *.a
 *.so
 *.dylib
-mix.lock
 .mnesia/
 
 # ====================
