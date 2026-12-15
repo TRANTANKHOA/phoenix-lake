@@ -146,7 +146,7 @@ implementation. No new API surface is designed here.
   - Worker: read Parquet from staging, register into the landing catalog
     table, report row counts
   - Status poll (API-028), cancel (API-029), unknown 404 (API-030)
-- **Status**: open
+- **Status**: complete
 - **Depends on**: 5, 6
 
 #### Task 8: CI unskip + verified flip + doc sync

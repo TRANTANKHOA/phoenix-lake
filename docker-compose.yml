@@ -1,5 +1,6 @@
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:16-alpine
     container_name: phoenix-lake-postgres
     environment:
@@ -22,6 +23,7 @@ services:
   # -s3.config the gateway accepts any non-empty credentials — dev-only
   # trust domain, same as the old minioadmin/minioadmin.
   s3:
+    restart: unless-stopped
     image: chrislusf/seaweedfs:4.56
     container_name: phoenix-lake-s3
     command: server -s3 -dir=/data -volume.max=0 -master.volumeSizeLimitMB=1024
@@ -62,6 +64,7 @@ services:
   # the old 5432 publish collided with postgres. Single replica in M1:
   # in-process job state means a round-robin LB would misroute cancel/poll.
   duckdb-1:
+    restart: unless-stopped
     build:
       context: ./duckdb-service
       dockerfile: Dockerfile
@@ -70,7 +73,7 @@ services:
     ports:
       - "6321:6321"
     environment:
-      DUCKDB_MEMORY_LIMIT: "4GB"
+      DUCKDB_MEMORY_LIMIT: "2GB"
       DUCKDB_THREADS: "4"
       DUCKDB_HTTP_PORT: "6321"
       POSTGRES_HOST: postgres
@@ -98,7 +101,7 @@ services:
     expose:
       - "6321"
     environment:
-      DUCKDB_MEMORY_LIMIT: "4GB"
+      DUCKDB_MEMORY_LIMIT: "2GB"
       DUCKDB_THREADS: "4"
       DUCKDB_HTTP_PORT: "6321"
       POSTGRES_HOST: postgres

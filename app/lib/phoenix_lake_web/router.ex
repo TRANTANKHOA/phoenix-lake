@@ -30,5 +30,9 @@ defmodule PhoenixLakeWeb.Router do
     get "/job/:id", JobController, :show
     post "/job/:id/cancel", JobController, :cancel
     post "/job/:id/retry", JobController, :retry
+
+    post "/ingest", IngestController, :create
+    get "/ingest/:job_id", IngestController, :show
+    post "/ingest/:job_id/cancel", IngestController, :cancel
   end
 end

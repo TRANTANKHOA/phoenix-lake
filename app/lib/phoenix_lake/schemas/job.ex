@@ -21,6 +21,8 @@ defmodule PhoenixLake.Schemas.Job do
     field :error, :string
     field :service_job_id, :string
     field :oban_job_id, :integer
+    field :table_name, :string
+    field :source_key, :string
 
     timestamps(type: :utc_datetime, inserted_at: :created_at)
   end
@@ -37,7 +39,9 @@ defmodule PhoenixLake.Schemas.Job do
       :result,
       :error,
       :service_job_id,
-      :oban_job_id
+      :oban_job_id,
+      :table_name,
+      :source_key
     ])
     |> Ecto.Changeset.validate_required([:id, :status, :queue])
   end

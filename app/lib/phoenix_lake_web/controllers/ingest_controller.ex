@@ -1,0 +1,83 @@
+defmodule PhoenixLakeWeb.IngestController do
+  @moduledoc """
+  POST /v1/ingest — multipart Parquet upload. The file is staged to S3
+  (staging/<job_id>/<filename>) before the Oban worker is dispatched, so a
+  202 always means the bytes are durably staged. GET/cancel on the job.
+  """
+
+  use PhoenixLakeWeb, :controller
+
+  alias PhoenixLake.Jobs
+  alias PhoenixLake.S3
+
+  action_fallback PhoenixLakeWeb.FallbackController
+
+  def create(conn, %{"file" => %Plug.Upload{path: path, filename: filename}} = params) do
+    table = params["table"]
+
+    with :ok <- validate_table_name(table),
+         {:ok, job} <- Jobs.enqueue_ingest(table) do
+      key = S3.staging_key(job.id, filename)
+
+      with {:ok, body} <- File.read(path),
+           :ok <- S3.put_object(key, body),
+           {:ok, job} <- Jobs.attach_source_and_dispatch(job, key) do
+        conn
+        |> put_status(:accepted)
+        |> json(%{job_id: job.id, status: job.status, table: table})
+      else
+        {:error, reason} ->
+          Jobs.mark_failed(job, to_string(reason))
+
+          conn
+          |> put_status(:bad_gateway)
+          |> json(%{errors: %{detail: "staging failed: #{to_string(reason)}"}})
+      end
+    end
+  end
+
+  def create(_conn, _params), do: {:error, :bad_request}
+
+  def show(conn, %{"job_id" => id}) do
+    with {:ok, job} <- Jobs.get(id) do
+      json(conn, data(job))
+    end
+  end
+
+  def cancel(conn, %{"job_id" => id}) do
+    with {:ok, job} <- Jobs.get(id),
+         {:ok, job} <- Jobs.cancel(job) do
+      json(conn, %{job_id: job.id, status: job.status})
+    end
+  end
+
+  # table names are interpolated into SQL by the worker — strict allowlist
+  defp validate_table_name(name) when is_binary(name) do
+    if Regex.match?(~r/^[a-zA-Z_][a-zA-Z0-9_]{0,127}$/, name) do
+      :ok
+    else
+      {:error, :bad_request}
+    end
+  end
+
+  defp validate_table_name(_), do: {:error, :bad_request}
+
+  defp data(job) do
+    base = %{
+      job_id: job.id,
+      status: job.status,
+      queue: job.queue,
+      kind: job.kind,
+      table: job.table_name,
+      created_at: job.created_at,
+      updated_at: job.updated_at
+    }
+
+    base
+    |> maybe_put(:result, job.result)
+    |> maybe_put(:error, job.error)
+  end
+
+  defp maybe_put(map, _k, nil), do: map
+  defp maybe_put(map, k, v), do: Map.put(map, k, v)
+end

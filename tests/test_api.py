@@ -380,7 +380,8 @@ class TestIngest:
 
     # id: API-029
     def test_cancel_ingest(self):
-        path = create_dummy_parquet(100000)
+        # large enough that the load is still running at cancel time
+        path = create_dummy_parquet(10_000_000)
         if path is None:
             pytest.skip("pyarrow not installed")
 

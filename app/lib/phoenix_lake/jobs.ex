@@ -50,6 +50,28 @@ defmodule PhoenixLake.Jobs do
     end
   end
 
+  def enqueue_ingest(table_name) do
+    id = generate_id()
+
+    %Job{id: id, kind: "ingest", queue: "ingest", database: "landing", table_name: table_name}
+    |> Job.changeset(%{})
+    |> Repo.insert()
+  end
+
+  @doc """
+  Called by the ingest controller once the upload is durably staged: record
+  the source key and dispatch the Oban worker.
+  """
+  def attach_source_and_dispatch(%Job{} = job, source_key) do
+    with {:ok, %Oban.Job{id: oban_id}} <-
+           Oban.insert(
+             PhoenixLake.Workers.IngestWorker.new(%{"job_id" => job.id}),
+             queue: :ingest
+           ) do
+      apply_update(job, %{source_key: source_key, oban_job_id: oban_id})
+    end
+  end
+
   # ------------------------------------------------------------ transitions
 
   def update_status(%Job{} = job, status, result) when is_binary(status) do

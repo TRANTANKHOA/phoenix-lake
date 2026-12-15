@@ -16,7 +16,9 @@ defmodule PhoenixLakeWeb.JobController do
       queue: params["queue"]
     ]
 
-    json(conn, %{jobs: Enum.map(Jobs.list(opts), &data/1)})
+    # listing embeds no results — async query results can be millions of
+    # rows; GET /v1/job/:id carries them
+    json(conn, %{jobs: Enum.map(Jobs.list(opts), &list_data/1)})
   end
 
   def show(conn, %{"id" => id}) do
@@ -37,6 +39,10 @@ defmodule PhoenixLakeWeb.JobController do
          {:ok, job} <- Jobs.retry(job) do
       json(conn, %{status: job.status})
     end
+  end
+
+  defp list_data(job) do
+    Map.take(data(job), [:id, :status, :queue, :kind, :created_at, :updated_at, :error])
   end
 
   defp data(job) do
