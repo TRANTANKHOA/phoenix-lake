@@ -4,6 +4,8 @@ defmodule PhoenixLakeWeb.DatabaseController do
   alias PhoenixLake.Catalog
 
   action_fallback PhoenixLakeWeb.FallbackController
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :path, permission: :read] when action in [:index, :show]
+  plug PhoenixLakeWeb.Plugs.Authorize, [admin_only: true] when action in [:create, :update, :delete]
 
   def index(conn, _params) do
     json(conn, %{databases: Enum.map(Catalog.list_databases(), &data/1)})

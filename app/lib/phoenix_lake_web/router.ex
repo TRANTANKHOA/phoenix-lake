@@ -5,10 +5,19 @@ defmodule PhoenixLakeWeb.Router do
     plug :accepts, ["json"]
   end
 
+  pipeline :api_auth do
+    plug PhoenixLakeWeb.Plugs.Auth
+  end
+
+  # liveness probe — deliberately unauthenticated (SPEC-038)
   scope "/v1", PhoenixLakeWeb do
     pipe_through :api
 
     get "/health", HealthController, :show
+  end
+
+  scope "/v1", PhoenixLakeWeb do
+    pipe_through [:api, :api_auth]
 
     get "/databases", DatabaseController, :index
     post "/databases", DatabaseController, :create

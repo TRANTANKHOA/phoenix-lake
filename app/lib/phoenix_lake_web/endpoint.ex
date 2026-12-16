@@ -10,7 +10,7 @@ defmodule PhoenixLakeWeb.Endpoint do
   # 2GB multipart budget: parquet uploads are memory-buffered for M1;
   # streaming (and a real limit policy) belongs to Phase 8 hardening
   plug Plug.Parsers,
-    parsers: [:json, :multipart],
+    parsers: [:json, :urlencoded, :multipart],
     pass: ["*/*"],
     json_decoder: Jason,
     length: 2_000_000_000

@@ -11,6 +11,8 @@ defmodule PhoenixLakeWeb.IngestController do
   alias PhoenixLake.S3
 
   action_fallback PhoenixLakeWeb.FallbackController
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: {:static, "landing"}, table: :body, permission: :write] when action in [:create]
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :path, permission: :read] when action in [:show, :cancel]
 
   def create(conn, %{"file" => %Plug.Upload{path: path, filename: filename}} = params) do
     table = params["table"]

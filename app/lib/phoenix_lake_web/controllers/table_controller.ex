@@ -4,6 +4,10 @@ defmodule PhoenixLakeWeb.TableController do
   alias PhoenixLake.Catalog
 
   action_fallback PhoenixLakeWeb.FallbackController
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :query, permission: :read] when action in [:index]
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :path, permission: :read] when action in [:show]
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :body, table: :body, permission: :write] when action in [:create]
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :path, table: :path, permission: :write] when action in [:update, :delete]
 
   def index(conn, params) do
     opts = [

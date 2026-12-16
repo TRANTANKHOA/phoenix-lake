@@ -657,7 +657,7 @@ specs:
     type: constraint
     aspect: auth
     attributes:
-      status: draft
+      status: verified
       priority: p1
       phase: 2
     given: |
@@ -667,12 +667,16 @@ specs:
       A client calls the endpoint
     then:
       - Responds 401
+    tests:
+      - tests/test_api.py#API-040
+      - tests/test_api.py#API-041
+      - tests/test_api.py#API-042
   - id: SPEC-039
     title: "Bearer tokens authenticate programmatic access"
     type: behavior
     aspect: auth
     attributes:
-      status: draft
+      status: verified
       priority: p1
       phase: 2
     given: |
@@ -682,6 +686,9 @@ specs:
     then:
       - The token is verified by hash lookup without involving an IdP
       - The request proceeds as the token user with its grants
+    tests:
+      - tests/test_api.py#API-044
+      - tests/test_api.py#API-046
   - id: SPEC-040
     title: "Interactive login delegates to the IdP"
     type: behavior
@@ -699,3 +706,103 @@ specs:
       - The user record is found or created from the IdP identity
       - IdP groups map to a local role
       - A session cookie authenticates subsequent requests
+  - id: SPEC-041
+    title: "Health remains publicly reachable"
+    type: constraint
+    aspect: auth
+    attributes:
+      status: verified
+      priority: p1
+      phase: 2
+    parent: SPEC-038
+    given: |
+      The API service is running and the caller presents no credentials
+    when: |
+      A client calls GET /health
+    then:
+      - Responds 200 with the health payload
+    tests:
+      - tests/test_api.py#API-045
+  - id: SPEC-042
+    title: "Expired tokens are rejected"
+    type: constraint
+    aspect: auth
+    attributes:
+      status: verified
+      priority: p1
+      phase: 2
+    parent: SPEC-039
+    given: |
+      A token whose expires_at lies in the past
+    when: |
+      A client presents it as a Bearer credential
+    then:
+      - Responds 401
+    tests:
+      - tests/test_api.py#API-043
+  - id: SPEC-043
+    title: "Viewer can read granted databases"
+    type: behavior
+    aspect: grants
+    attributes:
+      status: verified
+      priority: p1
+      phase: 2
+    given: |
+      A viewer holding a read grant on the landing database
+    when: |
+      The viewer runs a query targeting landing
+    then:
+      - Responds 200 with query results
+    tests:
+      - tests/test_api.py#API-046
+  - id: SPEC-044
+    title: "Grant scope is enforced per database"
+    type: constraint
+    aspect: grants
+    attributes:
+      status: verified
+      priority: p1
+      phase: 2
+    parent: SPEC-043
+    given: |
+      A viewer holding a read grant on landing only
+    when: |
+      The viewer runs a query targeting refining
+    then:
+      - Responds 403 with code forbidden
+    tests:
+      - tests/test_api.py#API-047
+  - id: SPEC-045
+    title: "Viewer role cannot write"
+    type: constraint
+    aspect: grants
+    attributes:
+      status: verified
+      priority: p1
+      phase: 2
+    given: |
+      A viewer authenticated with a valid token
+    when: |
+      The viewer attempts a write action (create database or ingest)
+    then:
+      - Responds 403 with code forbidden
+    tests:
+      - tests/test_api.py#API-048
+      - tests/test_api.py#API-049
+  - id: SPEC-046
+    title: "Editor write access passes authorization"
+    type: behavior
+    aspect: grants
+    attributes:
+      status: verified
+      priority: p2
+      phase: 2
+    given: |
+      An editor holding a write grant on landing
+    when: |
+      The editor submits an ingest request
+    then:
+      - Authorization passes and normal validation applies, 400 for a missing file, never 401 or 403
+    tests:
+      - tests/test_api.py#API-050

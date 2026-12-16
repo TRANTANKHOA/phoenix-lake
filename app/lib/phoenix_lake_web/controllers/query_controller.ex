@@ -10,6 +10,8 @@ defmodule PhoenixLakeWeb.QueryController do
   alias PhoenixLake.Jobs
 
   action_fallback PhoenixLakeWeb.FallbackController
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :body, permission: :read] when action in [:create]
+  plug PhoenixLakeWeb.Plugs.Authorize, [database: :path, permission: :read] when action in [:show, :cancel]
 
   @default_timeout_ms 30_000
 

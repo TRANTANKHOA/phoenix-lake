@@ -32,11 +32,30 @@ import requests
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:4000/v1")
 TIMEOUT = int(os.environ.get("TIMEOUT", "10"))
 
+# M2 auth: seeded dev identities (app/priv/repo/seeds.exs keeps the literals
+# in sync). Dev trust domain only — never production credentials.
+ADMIN_TOKEN = "pk_live_4dm1n000dev-only-token-not-secret-00000000000000000000000000000000000000"
+EDITOR_TOKEN = "pk_live_3d1t0r00dev-only-token-not-secret-11111111111111111111111111111111111111"
+VIEWER_TOKEN = "pk_live_v13w3r00dev-only-token-not-secret-22222222222222222222222222222222222222"
+EXPIRED_TOKEN = "pk_live_3xpyr3d0dev-only-token-not-secret-33333333333333333333333333333333333333"
+AUTH_TOKEN = os.environ.get("AUTH_TOKEN", ADMIN_TOKEN)
 
-def api(method, path, **kwargs):
-    """Make an API request and return (status_code, json)."""
+
+def api(method, path, auth=..., **kwargs):
+    """Make an authenticated API request and return (status_code, json).
+
+    auth=... (default) sends the suite token (ADMIN via AUTH_TOKEN); pass a
+    token string to act as another identity, or None for no credentials.
+    """
     url = f"{BASE_URL}{path}"
     kwargs.setdefault("timeout", TIMEOUT)
+    headers = dict(kwargs.pop("headers", {}) or {})
+    if auth is ...:
+        auth = AUTH_TOKEN
+    if auth is not None:
+        headers.setdefault("Authorization", f"Bearer {auth}")
+    if headers:
+        kwargs["headers"] = headers
     r = requests.request(method, url, **kwargs)
     try:
         body = r.json()
@@ -515,3 +534,84 @@ if __name__ == "__main__":
     print(f"Timeout: {TIMEOUT}s")
     print()
     pytest.main([__file__, "-v", "--tb=short", "-x"] + sys.argv[1:])
+
+
+# ============================================================
+# Auth (M2)
+# ============================================================
+
+class TestAuth:
+    def test_missing_token_returns_401(self):
+        # id: API-040
+        status, body = api("GET", "/databases", auth=None)
+        assert status == 401
+        assert body["error"]["code"] == "unauthorized"
+
+    def test_invalid_token_returns_401(self):
+        # id: API-041
+        status, body = api("GET", "/job", auth="pk_live_wrong0000000000000000000000000000000000000000000")
+        assert status == 401
+
+    def test_malformed_token_returns_401(self):
+        # id: API-042
+        status, body = api("GET", "/job", auth="x")
+        assert status == 401
+
+    def test_expired_token_returns_401(self):
+        # id: API-043
+        status, body = api("GET", "/databases", auth=EXPIRED_TOKEN)
+        assert status == 401
+
+    def test_admin_token_authenticates(self):
+        # id: API-044
+        status, body = api("GET", "/databases", auth=ADMIN_TOKEN)
+        assert status == 200
+        assert isinstance(body["databases"], list)
+
+    def test_health_stays_public(self):
+        # id: API-045
+        status, body = api("GET", "/health", auth=None)
+        assert status == 200
+        assert body["status"] == "healthy"
+
+
+# ============================================================
+# Grants (M2)
+# ============================================================
+
+class TestGrants:
+    def test_viewer_can_query_granted_database(self):
+        # id: API-046
+        status, body = api("POST", "/query", auth=VIEWER_TOKEN, json={
+            "sql": "SELECT 1 as n", "database": "landing", "timeout_ms": 10000,
+        })
+        assert status == 200
+        assert body["row_count"] >= 1
+
+    def test_viewer_cannot_query_ungranted_database(self):
+        # id: API-047
+        status, body = api("POST", "/query", auth=VIEWER_TOKEN, json={
+            "sql": "SELECT 1 as n", "database": "refining", "timeout_ms": 10000,
+        })
+        assert status == 403
+        assert body["error"]["code"] == "forbidden"
+
+    def test_viewer_cannot_create_databases(self):
+        # id: API-048
+        status, body = api("POST", "/databases", auth=VIEWER_TOKEN,
+                           json={"name": "nope"})
+        assert status == 403
+
+    def test_viewer_cannot_ingest(self):
+        # id: API-049
+        status, body = api("POST", "/ingest", auth=VIEWER_TOKEN,
+                           data={"table": "nope"})
+        assert status == 403
+
+    def test_editor_write_passes_authorization(self):
+        # id: API-050
+        # editor holds write on landing: the authorize plug lets it through
+        # to normal validation (400 missing file), never 401/403
+        status, body = api("POST", "/ingest", auth=EDITOR_TOKEN,
+                           data={"table": "x"})
+        assert status in (400, 422)
