@@ -39,15 +39,16 @@ defmodule PhoenixLake.Jobs do
 
   # ---------------------------------------------------------------- creating
 
-  def enqueue_query(sql, database) do
+  def enqueue_query(sql, database, opts \\ []) do
     id = generate_id()
+    worker_args = %{"job_id" => id, "read_only" => Keyword.get(opts, :read_only, false)}
 
     with {:ok, job} <-
            %Job{id: id, kind: "query", queue: "interactive", sql: sql, database: database}
            |> Job.changeset(%{})
            |> Repo.insert(),
          {:ok, %Oban.Job{id: oban_id}} <-
-           Oban.insert(QueryWorker.new(%{"job_id" => id}), queue: :interactive) do
+           Oban.insert(QueryWorker.new(worker_args), queue: :interactive) do
       job
       |> Job.changeset(%{oban_job_id: oban_id})
       |> Repo.update()

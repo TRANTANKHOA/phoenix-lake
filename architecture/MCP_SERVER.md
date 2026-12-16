@@ -35,21 +35,24 @@ says we want them.
 
 ## Safety rails
 
-- **Read-only enforcement:** `query` wraps the SQL in DuckDB's
-  read-only posture — the service gains a `/query` `read_only` flag that
-  rejects writes at execution time (`SET enable_external_access=false` +
-  statement-class check in the service). Belt: Phoenix strips
-  multi-statement requests.
+- **Read-only enforcement:** the service's `/query` and `/jobs` accept a
+  `read_only` flag that rejects write-class statements BEFORE execution
+  (first-keyword gate + `WITH`-hidden-write scan + comment stripping +
+  no multi-statements). `SET enable_external_access=false` was rejected
+  for this — it would break lake reads entirely, since DuckLake fetches
+  Parquet over S3. Belt: the MCP path always sends `read_only: true`,
+  and it rides through the async flip in the Oban args.
 - **Row caps:** `row_limit` defaults 200, hard cap 1_000. Beyond the cap
   the response is truncated with an explicit notice row and the exact
   total (`row_count` from the engine). Full results stay retrievable via
   the async path.
 - **Response size:** values truncated per-cell (4 KB) so a runaway text
   column can't blow the client's context.
-- **Long queries:** `query` runs with the MCP-friendly sync budget
-  (default 15 s). On overrun it flips to the existing async registry and
-  returns the `job_id` plus instructions to call `get_job` — same
-  machinery as the REST API, no new lifecycle.
+- **Long queries:** `query` runs with a 4 s sync budget (hermes' plug
+  hardcodes a 5 s plug→transport `GenServer.call` — the design's 15 s
+  would die at the transport layer). On overrun it flips to the existing
+  async registry and returns the `job_id` plus instructions to call
+  `get_job` — same machinery as the REST API, no new lifecycle.
 - **Audit:** tool calls log `user_id`/`token_id` like every other
   authenticated request path.
 

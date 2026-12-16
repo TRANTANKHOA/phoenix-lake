@@ -13,7 +13,7 @@ defmodule PhoenixLake.Workers.QueryWorker do
   alias PhoenixLake.Schemas.Job
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"job_id" => id}}) do
+  def perform(%Oban.Job{args: %{"job_id" => id} = args}) do
     case Repo.get(Job, id) do
       nil ->
         {:cancel, :job_record_gone}
@@ -24,7 +24,9 @@ defmodule PhoenixLake.Workers.QueryWorker do
       job ->
         Jobs.mark_running(job)
 
-        case ServiceRunner.run(id, job.sql) do
+        # read_only rides in the Oban args (MCP-originated queries); the
+        # registry row doesn't persist it — a REST retry re-runs writable
+        case ServiceRunner.run(id, job.sql, read_only: args["read_only"] == true) do
           {:ok, result} ->
             refresh(job) |> Jobs.update_status("succeed", result)
             :ok

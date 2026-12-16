@@ -23,7 +23,7 @@ defmodule PhoenixLake.Schemas.Table do
 
   def changeset(table, attrs) do
     table
-    |> cast(attrs, [:name, :description, :partition_columns, :columns])
+    |> cast(attrs, [:name, :description, :partition_columns, :columns, :row_count, :size_bytes])
     |> validate_required([:name])
     |> validate_length(:columns, min: 1)
     |> unique_constraint([:database_id, :name])

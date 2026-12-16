@@ -13,6 +13,10 @@ defmodule PhoenixLake.Application do
       {Finch, name: PhoenixLake.FinchClient},
       # Oban config lives under `config :oban` (app root), not our app env
       {Oban, Application.get_all_env(:oban)},
+      # MCP server (POST /v1/mcp) — Registry first, then the server
+      # supervisor; HTTP flows through the Endpoint, no extra listener
+      Hermes.Server.Registry,
+      {PhoenixLake.MCP.Server, transport: :streamable_http},
       PhoenixLakeWeb.Endpoint
     ]
 

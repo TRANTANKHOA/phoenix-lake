@@ -44,4 +44,16 @@ defmodule PhoenixLakeWeb.Router do
     get "/ingest/:job_id", IngestController, :show
     post "/ingest/:job_id/cancel", IngestController, :cancel
   end
+
+  # MCP endpoint (architecture/MCP_SERVER.md): initialize requires auth
+  # like everything else on /v1; hermes' plug propagates conn assigns
+  # into tool handlers' frame. Kept in a scope WITHOUT the PhoenixLakeWeb
+  # alias — the forward target would otherwise be expanded to
+  # PhoenixLakeWeb.Hermes…
+  scope "/v1" do
+    pipe_through [:api, :api_auth]
+
+    forward "/mcp", Hermes.Server.Transport.StreamableHTTP.Plug,
+      server: PhoenixLake.MCP.Server
+  end
 end

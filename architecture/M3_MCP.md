@@ -36,31 +36,31 @@ REST API uses. Tools-first; the UI milestone shifts to M4.
 #### Task 1: hermes_mcp endpoint + auth wiring
 - **File**: `app/mix.exs`, `app/lib/phoenix_lake_web/controllers/mcp_controller.ex` (or hermes plug), `app/lib/phoenix_lake_web/router.ex`
 - **Description**: POST /v1/mcp behind the same :api_auth pipeline; initialize/tools plumbing; JSON-RPC error shape.
-- **Status**: open
+- **Status**: done (local 2026-12-16)
 - **Depends on**: none (M2 Tasks 1-4 merged)
 
 #### Task 2: Catalog tools
 - **File**: `app/lib/phoenix_lake/mcp/tools.ex`
 - **Description**: list_databases / list_tables / describe_table over PhoenixLake.Catalog with read-grant checks.
-- **Status**: open
+- **Status**: done (local 2026-12-16)
 - **Depends on**: 1
 
 #### Task 3: Service read_only flag
 - **File**: `duckdb-service/src/main.rs`, `src/query.rs`
 - **Description**: POST /query accepts `read_only`; rejects write-class statements (INSERT/CREATE/UPDATE/DELETE/DROP/COPY/ATTACH…) before execution; unit-verified via service curls.
-- **Status**: open
+- **Status**: done (local 2026-12-16; unit tests in main.rs + live curls)
 - **Depends on**: none
 
 #### Task 4: query tool + async flip + get_job
 - **File**: `app/lib/phoenix_lake/mcp/tools.ex`
 - **Description**: query tool with row_limit (default 200, cap 1000), 4KB cell truncation, 15s sync budget → async job_id + get_job tool; DuckdbClient passes read_only.
-- **Status**: open
+- **Status**: done (local 2026-12-16; sync budget 4s — hermes plug→transport call is 5s)
 - **Depends on**: 2, 3
 
 #### Task 5: Tests + specs + CI
 - **File**: `tests/test_api.py` (TestMCP, API-051+ anchors), `specs/spec.yml`
 - **Description**: handshake/tools-list/401/viewer-query/grant-denied/row-cap tests; MCP-aspect specs linked; full local suite + CI green.
-- **Status**: open
+- **Status**: local green (11 TestMCP tests, 61/61 suite, 36/36 mix, specs 57) — CI run pending
 - **Depends on**: 4
 
 #### Task 6: Dogfood — use it from a real client

@@ -806,3 +806,193 @@ specs:
       - Authorization passes and normal validation applies, 400 for a missing file, never 401 or 403
     tests:
       - tests/test_api.py#API-050
+  - id: SPEC-047
+    title: "MCP initialize handshake succeeds for an authenticated client"
+    type: mcp
+    aspect: protocol
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      The MCP endpoint at POST /v1/mcp with a valid Bearer token
+    when: |
+      A client sends an initialize request
+    then:
+      - The response carries serverInfo phoenix-lake and a tools capability
+      - A Mcp-Session-Id header is issued for subsequent requests
+    tests:
+      - tests/test_api.py#API-051
+
+  - id: SPEC-048
+    title: "MCP initialize rejects unauthenticated clients"
+    type: mcp
+    aspect: auth
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      The MCP endpoint at POST /v1/mcp without credentials
+    when: |
+      A client sends an initialize request
+    then:
+      - The response is 401 with the standard unauthorized error body, no JSON-RPC result
+    tests:
+      - tests/test_api.py#API-052
+
+  - id: SPEC-049
+    title: "MCP tools list advertises the read-first catalog"
+    type: mcp
+    aspect: protocol
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An initialized MCP session
+    when: |
+      A client calls tools/list
+    then:
+      - Exactly list_databases, list_tables, describe_table, query and get_job are advertised
+      - Every tool is annotated read_only
+    tests:
+      - tests/test_api.py#API-053
+
+  - id: SPEC-050
+    title: "MCP list_databases returns the catalog"
+    type: mcp
+    aspect: catalog
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An authenticated MCP client
+    when: |
+      The list_databases tool is called
+    then:
+      - Databases with names and descriptions are returned, including landing
+    tests:
+      - tests/test_api.py#API-054
+
+  - id: SPEC-051
+    title: "MCP catalog tools enforce read grants"
+    type: mcp
+    aspect: grants
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      A viewer holding a read grant on landing only
+    when: |
+      The list_tables tool is called for an ungranted database
+    then:
+      - The tool returns isError true with a read-grant message, no data leaks
+    tests:
+      - tests/test_api.py#API-055
+
+  - id: SPEC-052
+    title: "MCP query returns shaped rows"
+    type: mcp
+    aspect: query
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An authenticated MCP client with read access to a database
+    when: |
+      The query tool runs a read-only SELECT
+    then:
+      - Rows, columns, duration and truncation flags are returned as JSON text
+    tests:
+      - tests/test_api.py#API-056
+
+  - id: SPEC-053
+    title: "MCP query caps returned rows"
+    type: mcp
+    aspect: limits
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      A query whose result exceeds the requested row_limit
+    when: |
+      The query tool runs with row_limit 5
+    then:
+      - Only 5 rows are returned with total_rows reporting the full count and truncated true
+    tests:
+      - tests/test_api.py#API-057
+
+  - id: SPEC-054
+    title: "MCP query truncates oversized cells"
+    type: mcp
+    aspect: limits
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      A query returning a cell larger than 4KB
+    when: |
+      The query tool runs
+    then:
+      - The cell is truncated with an explicit marker so context stays bounded
+    tests:
+      - tests/test_api.py#API-058
+
+  - id: SPEC-055
+    title: "MCP query rejects write statements at the data plane"
+    type: mcp
+    aspect: read_only
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      A read_only query request carrying a write-class statement
+    when: |
+      The duckdb service evaluates the request
+    then:
+      - The statement is rejected with a read-only guard error before execution
+    tests:
+      - tests/test_api.py#API-059
+
+  - id: SPEC-056
+    title: "MCP query honors viewer grants and get_job is admin-only in v1"
+    type: mcp
+    aspect: grants
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      A viewer with read on landing
+    when: |
+      The viewer queries landing and calls get_job
+    then:
+      - The query succeeds within the read grant
+      - get_job returns isError true with an admin-role message
+    tests:
+      - tests/test_api.py#API-060
+
+  - id: SPEC-057
+    title: "MCP long queries flip to the async job registry"
+    type: mcp
+    aspect: async
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      A query exceeding the sync budget
+    when: |
+      The query tool is called
+    then:
+      - An async response with a pollable job_id is returned immediately
+      - get_job as admin eventually reports succeed with the shaped result
+    tests:
+      - tests/test_api.py#API-061

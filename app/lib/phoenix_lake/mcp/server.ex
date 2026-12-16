@@ -1,0 +1,102 @@
+defmodule PhoenixLake.MCP.Server do
+  @moduledoc """
+  MCP server exposing the lakehouse to AI assistants
+  (architecture/MCP_SERVER.md).
+
+  Served at POST /v1/mcp by `Hermes.Server.Transport.StreamableHTTP.Plug`
+  behind the same `:api_auth` pipeline as the REST API — hermes'
+  request context carries the Auth plug's assigns (current_user,
+  current_token) into every tool call's frame, so tools authorize
+  through M2 grants with no parallel permission model.
+
+  v1 catalog is read-first: schema exploration plus a read-only query
+  tool. Sessions are in-memory (Streamable HTTP); clients re-run the
+  initialize handshake after a server restart.
+  """
+
+  use Hermes.Server,
+    name: "phoenix-lake",
+    version: "0.1.0",
+    capabilities: [:tools]
+
+  alias Hermes.Server.Response
+  alias PhoenixLake.MCP.Tools
+
+  @impl Hermes.Server
+  def init(_client_info, frame) do
+    {:ok,
+     frame
+     |> register_tool("list_databases",
+       description: "List lakehouse databases: names and descriptions.",
+       annotations: %{read_only: true}
+     )
+     |> register_tool("list_tables",
+       description: "List tables in a database with row counts and column summaries.",
+       input_schema: %{database: {:required, :string}},
+       annotations: %{read_only: true}
+     )
+     |> register_tool("describe_table",
+       description: "Full schema of one table: columns with types and nullability.",
+       input_schema: %{database: {:required, :string}, table: {:required, :string}},
+       annotations: %{read_only: true}
+     )
+     |> register_tool("query",
+       description:
+         "Run a read-only SQL query against a lakehouse database. " <>
+           "Returns at most row_limit rows (default 200, max 1000) with 4KB per-cell truncation; " <>
+           "long queries flip to an async job you poll with get_job.",
+       input_schema: %{
+         sql: {:required, :string},
+         database: {:required, :string},
+         row_limit: :integer
+       },
+       annotations: %{read_only: true}
+     )
+     |> register_tool("get_job",
+       description:
+         "Poll an async query job by job_id. v1 restriction: requires the admin role.",
+       input_schema: %{job_id: {:required, :string}},
+       annotations: %{read_only: true}
+     )}
+  end
+
+  @impl Hermes.Server
+  def handle_tool_call("list_databases", _args, frame),
+    do: reply(Tools.list_databases(%{}, user(frame)), frame)
+
+  def handle_tool_call("list_tables", args, frame),
+    do: reply(Tools.list_tables(args, user(frame)), frame)
+
+  def handle_tool_call("describe_table", args, frame),
+    do: reply(Tools.describe_table(args, user(frame)), frame)
+
+  def handle_tool_call("query", args, frame),
+    do: reply(Tools.query(args, user(frame)), frame)
+
+  def handle_tool_call("get_job", args, frame),
+    do: reply(Tools.get_job(args, user(frame)), frame)
+
+  def handle_tool_call(other, _args, frame),
+    do: reply({:error, "unknown tool: #{other}"}, frame)
+
+  # ------------------------------------------------------------- formatting
+
+  # the Auth plug's assigns land in the frame on every request
+  defp user(frame), do: frame.assigns[:current_user]
+
+  defp reply({:ok, data}, frame) do
+    response =
+      Response.tool()
+      |> Response.text(Jason.encode!(data, pretty: true))
+
+    {:reply, response, frame}
+  end
+
+  defp reply({:error, message}, frame) do
+    response =
+      Response.tool()
+      |> Response.error(message)
+
+    {:reply, response, frame}
+  end
+end

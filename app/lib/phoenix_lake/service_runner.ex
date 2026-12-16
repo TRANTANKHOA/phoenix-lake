@@ -16,8 +16,8 @@ defmodule PhoenixLake.ServiceRunner do
   @poll_interval_ms 150
   @deadline_ms 5 * 60 * 1000
 
-  def run(job_id, sql) when is_binary(sql) do
-    with {:ok, service_job_id} <- DuckdbClient.submit_job(sql) do
+  def run(job_id, sql, opts \\ []) when is_binary(sql) do
+    with {:ok, service_job_id} <- DuckdbClient.submit_job(sql, read_only: Keyword.get(opts, :read_only, false)) do
       set_service_job(job_id, service_job_id)
       poll(job_id, service_job_id, deadline())
     end

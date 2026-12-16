@@ -28,6 +28,9 @@ defmodule PhoenixLake.Workers.IngestWorker do
 
         case load_into_landing(id, key, table) do
           {:ok, %{rows: rows}} ->
+            # dogfood finding (M3): list_tools/describe_table read catalog
+            # metadata — keep row_count honest after every load
+            update_table_metadata(table, rows)
             refresh(job) |> Jobs.update_status("succeed", %{table: table, rows_ingested: rows})
             :ok
 
@@ -88,6 +91,26 @@ defmodule PhoenixLake.Workers.IngestWorker do
     cfg = Application.get_env(:phoenix_lake, :s3, [])
     bucket = Keyword.get(cfg, :bucket, "phoenix-lake")
     "s3://#{bucket}/#{source_key}"
+  end
+
+  # authoritative count straight from the data plane; a metadata row only
+  # exists when the table was registered via POST /v1/table — best effort
+  defp update_table_metadata(table, rows_loaded) do
+    case PhoenixLake.Catalog.get_table("landing", table) do
+      {:ok, row} ->
+        total =
+          case PhoenixLake.DuckdbClient.run_query("SELECT count(*) FROM landing.#{table}", 5_000, nil) do
+            {:ok, %{"rows" => [[n | _] | _]}} when is_integer(n) -> n
+            _ -> row.row_count + rows_loaded
+          end
+
+        row
+        |> PhoenixLake.Schemas.Table.changeset(%{row_count: total})
+        |> Repo.update()
+
+      {:error, :not_found} ->
+        :ok
+    end
   end
 
   defp refresh(%Job{} = job), do: Repo.get!(Job, job.id)

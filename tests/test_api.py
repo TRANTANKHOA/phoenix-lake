@@ -615,3 +615,160 @@ class TestGrants:
         status, body = api("POST", "/ingest", auth=EDITOR_TOKEN,
                            data={"table": "x"})
         assert status in (400, 422)
+
+
+# ============================================================
+# MCP (POST /v1/mcp, architecture/MCP_SERVER.md)
+# ============================================================
+
+MCP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+_mcp_sessions = {}
+
+
+def mcp_session(token=AUTH_TOKEN):
+    """Initialize handshake for a token (cached) and return the session id."""
+    if token in _mcp_sessions:
+        return _mcp_sessions[token]
+    r = requests.post(f"{BASE_URL}/mcp", timeout=TIMEOUT,
+                      headers={"Authorization": f"Bearer {token}", **MCP_HEADERS},
+                      json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                            "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                                       "clientInfo": {"name": "pytest", "version": "0"}}})
+    sid = r.headers.get("mcp-session-id")
+    requests.post(f"{BASE_URL}/mcp", timeout=TIMEOUT,
+                  headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": sid, **MCP_HEADERS},
+                  json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+    _mcp_sessions[token] = sid
+    return sid
+
+
+def mcp_request(payload, token=AUTH_TOKEN, sid="...", raw_headers=None):
+    """POST one JSON-RPC message; sid='...' uses (and caches) the token's session."""
+    if sid == "...":
+        sid = mcp_session(token)
+    headers = {"Authorization": f"Bearer {token}", **MCP_HEADERS}
+    if sid is not None:
+        headers["Mcp-Session-Id"] = sid
+    if raw_headers:
+        headers.update(raw_headers)
+    r = requests.post(f"{BASE_URL}/mcp", timeout=60, headers=headers, json=payload)
+    try:
+        body = r.json()
+    except Exception:
+        body = r.text
+    return r.status_code, body
+
+
+def mcp_tool(name, arguments, token=AUTH_TOKEN):
+    return mcp_request({"jsonrpc": "2.0", "id": 99, "method": "tools/call",
+                        "params": {"name": name, "arguments": arguments}}, token=token)
+
+
+def tool_text(body):
+    inner = body["result"]["content"][0]["text"]
+    return json.loads(inner) if inner.strip().startswith(("{", "[")) else inner
+
+
+class TestMCP:
+    def test_initialize_handshake(self):
+        # id: API-051
+        status, body = mcp_request({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                    "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                                               "clientInfo": {"name": "pytest", "version": "0"}}})
+        assert status == 200
+        assert body["result"]["serverInfo"]["name"] == "phoenix-lake"
+        assert "tools" in body["result"]["capabilities"]
+
+    def test_initialize_requires_auth(self):
+        # id: API-052
+        status, body = mcp_request({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                    "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                                               "clientInfo": {"name": "pytest", "version": "0"}}},
+                                   token=None)
+        assert status == 401
+        assert body["error"]["code"] == "unauthorized"
+
+    def test_tools_list_advertises_catalog(self):
+        # id: API-053
+        status, body = mcp_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        names = {t["name"] for t in body["result"]["tools"]}
+        assert names == {"list_databases", "list_tables", "describe_table", "query", "get_job"}
+        assert all(t["annotations"]["read_only"] for t in body["result"]["tools"])
+
+    def test_list_databases(self):
+        # id: API-054
+        status, body = mcp_tool("list_databases", {})
+        assert status == 200
+        names = {d["name"] for d in tool_text(body)["databases"]}
+        assert "landing" in names
+
+    def test_viewer_list_tables_denied_on_ungranted(self):
+        # id: API-055
+        status, body = mcp_tool("list_tables", {"database": "refining"}, token=VIEWER_TOKEN)
+        assert body["result"]["isError"] is True
+        assert "read grant" in body["result"]["content"][0]["text"]
+
+    def test_query_success(self):
+        # id: API-056
+        status, body = mcp_tool("query", {"sql": "SELECT i, i * 2 AS doubled FROM range(3) t(i)",
+                                          "database": "landing"})
+        data = tool_text(body)
+        assert data["rows"] == [[0, 0], [1, 2], [2, 4]]
+        assert data["truncated"] is False
+
+    def test_query_row_cap(self):
+        # id: API-057
+        status, body = mcp_tool("query", {"sql": "SELECT i FROM range(50) t(i)",
+                                          "database": "landing", "row_limit": 5})
+        data = tool_text(body)
+        assert data["returned_rows"] == 5
+        assert data["total_rows"] == 50
+        assert data["truncated"] is True
+
+    def test_query_cell_truncation(self):
+        # id: API-058
+        status, body = mcp_tool("query", {"sql": "SELECT repeat('x', 10000) AS big",
+                                          "database": "landing"})
+        data = tool_text(body)
+        assert len(data["rows"][0][0]) < 5000
+        assert "truncated" in data["rows"][0][0]
+
+    def test_query_write_rejected(self):
+        # id: API-059
+        status, body = mcp_tool("query", {"sql": "DELETE FROM landing.sensor_readings",
+                                          "database": "landing"})
+        assert body["result"]["isError"] is True
+        assert "read-only" in body["result"]["content"][0]["text"]
+
+    def test_query_viewer_grant_and_get_job_admin_only(self):
+        # id: API-060
+        # viewer can query landing (read grant), but get_job is admin-only v1
+        status, body = mcp_tool("query", {"sql": "SELECT count(*) AS n FROM range(10) t(i)",
+                                          "database": "landing"}, token=VIEWER_TOKEN)
+        assert tool_text(body)["rows"][0][0] == 10
+
+        status, body = mcp_tool("get_job", {"job_id": "whatever"}, token=VIEWER_TOKEN)
+        assert body["result"]["isError"] is True
+        assert "admin role required" in body["result"]["content"][0]["text"]
+
+    def test_async_flip_and_poll(self):
+        # id: API-061
+        # heavy query exceeds the 4s sync budget: returns a job_id, then
+        # get_job (admin) eventually reports succeed with shaped rows
+        status, body = mcp_tool("query", {"sql": "SELECT sum(a + b) AS s FROM range(60000) a, range(60000) b",
+                                          "database": "landing"})
+        data = tool_text(body)
+        assert data.get("async") is True
+        job_id = data["job_id"]
+
+        terminal = None
+        for _ in range(40):
+            s, b = mcp_tool("get_job", {"job_id": job_id})
+            polled = tool_text(b)
+            if polled["status"] in ("succeed", "failed"):
+                terminal = polled
+                break
+            time.sleep(1)
+        assert terminal is not None
+        assert terminal["status"] == "succeed"
+        assert terminal["rows"][0][0] == 215996400000000

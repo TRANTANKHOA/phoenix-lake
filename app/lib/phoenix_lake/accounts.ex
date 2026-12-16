@@ -97,7 +97,7 @@ defmodule PhoenixLake.Accounts do
   """
   def granted?(%User{role: :admin}, _permission, _database, _table), do: true
 
-  def granted?(%User{id: user_id} = user, permission, database, table) do
+  def granted?(%User{id: user_id}, permission, database, table) do
     granted?(user_id, permission, database, table) or
       granted?(user_id, :admin, database, table)
   end

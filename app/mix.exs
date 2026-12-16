@@ -43,7 +43,10 @@ defmodule PhoenixLake.MixProject do
       {:swoosh, "~> 1.5"},
       {:finch, "~> 0.13"},
       {:telemetry, "~> 1.0"},
-      {:hackney, "~> 1.20"}
+      {:hackney, "~> 1.20"},
+      # MCP server plumbing (architecture/MCP_SERVER.md); Plug transport
+      # rides the Phoenix endpoint, no extra listener
+      {:hermes_mcp, "~> 0.14.1"}
     ]
   end
 
