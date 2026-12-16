@@ -3,7 +3,9 @@
 # https://hub.docker.com/v2/repositories/hexpm/elixir/tags?name=-debian-bookworm
 FROM hexpm/elixir:1.18.6-erlang-27.3.4.21-debian-bookworm-20261123 AS builder
 
-RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
+# build-essential: bcrypt_elixir compiles a NIF (make + gcc) — a bare
+# builder fails at mix deps.compile
+RUN apt-get update && apt-get install -y git build-essential && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY app/mix.exs app/mix.lock ./
