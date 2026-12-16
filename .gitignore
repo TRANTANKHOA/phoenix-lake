@@ -235,3 +235,6 @@ $RECYCLE.BIN/
 
 # Session plan ledger
 .notes/
+
+# Deploy-time render of the spec tree (CI writes it into docs/ before Pages upload)
+docs/spec.html

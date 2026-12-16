@@ -420,12 +420,16 @@ def cmd_render(a):
     types = " · ".join(f"{e(k)}: {v}" for k, v in sorted(by_type.items()))
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     body_json = json.dumps(payload).replace("</", "<\\/")
+    home = f'<a href="{e(a.home)}">← docs home</a><br>' if a.home else ""
+    source = a.source or "spec.yml"
     html_out = (TEMPLATE
                 .replace("__PROJECT__", e(doc["project"]))
                 .replace("__NSPECS__", str(len(doc["specs"])))
                 .replace("__PILLS__", pills)
                 .replace("__TYPES__", types)
                 .replace("__NOW__", now)
+                .replace("__HOME__", home)
+                .replace("__SOURCE__", e(source))
                 .replace("__PAYLOAD__", body_json))
     out.write_text(html_out)
     print(f"rendered {len(doc['specs'])} specs -> {out}")
@@ -532,8 +536,8 @@ TEMPLATE = """<!DOCTYPE html>
 <body>
 <header>
 <h1>__PROJECT__ — Specs</h1>
-<p class="summary">__NSPECS__ specs · <span id="statpills">__PILLS__</span><br>types: __TYPES__<br>
-generated __NOW__ · validate OK · <a href="spec.yml"><code>specs/spec.yml</code></a></p>
+<p class="summary">__HOME____NSPECS__ specs · <span id="statpills">__PILLS__</span><br>types: __TYPES__<br>
+generated __NOW__ · validate OK · <a href="__SOURCE__"><code>specs/spec.yml</code></a></p>
 </header>
 <main id="content"></main>
 <div id="ctrl">
@@ -691,6 +695,10 @@ def main():
     t.set_defaults(func=cmd_tree)
     r = sub.add_parser("render", help="static HTML; requires validate OK")
     r.add_argument("--out", default=None)
+    r.add_argument("--home", default=None,
+                   help="URL linked as '← docs home' in the header (e.g. index.html when publishing into a site)")
+    r.add_argument("--source", default=None,
+                   help="href for the spec.yml header link (default: relative spec.yml)")
     r.set_defaults(func=cmd_render)
     a = ap.parse_args()
     try:

@@ -53,7 +53,15 @@ render() {
 
 if [ "$#" -eq 0 ]; then
   shopt -s nullglob
-  files=("$REPO_ROOT"/docs/*.html)
+  # docs/spec.html is a deploy-time artifact (CI renders it just before the
+  # Pages upload) and can go stale locally — always preview the committed,
+  # Spec-Gate-fresh specs/spec.html instead.
+  files=()
+  for f in "$REPO_ROOT"/docs/*.html; do
+    [ "$(basename "$f")" = "spec.html" ] && continue
+    files+=("$f")
+  done
+  [ -f "$REPO_ROOT/specs/spec.html" ] && files+=("$REPO_ROOT/specs/spec.html")
   if [ "${#files[@]}" -eq 0 ]; then
     echo "error: no docs/*.html found in $REPO_ROOT/docs" >&2
     exit 1

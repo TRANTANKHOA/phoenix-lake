@@ -27,6 +27,16 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      # The spec tree is part of the published docs: render it fresh from
+      # specs/spec.yml at deploy time (render refuses an invalid spec file,
+      # so a broken spec.yml fails the deploy). The committed specs/spec.html
+      # stays the canonical repo copy; docs/spec.html is deploy-only.
+      - name: Render spec.html into docs/
+        run: |
+          python3 scripts/validate_specs.py --root . render --out docs/spec.html \
+            --home index.html \
+            --source https://github.com/TRANTANKHOA/phoenix-lake/blob/main/specs/spec.yml
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
