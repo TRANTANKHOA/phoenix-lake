@@ -751,6 +751,51 @@ class TestMCP:
         assert body["result"]["isError"] is True
         assert "admin role required" in body["result"]["content"][0]["text"]
 
+    def test_query_cross_database_sql_rejected(self):
+        # id: API-062
+        # grant check covers the database ARG; SQL fully-qualifying into
+        # another catalog must not escape it (review P0, MCP-facing)
+        status, body = mcp_tool("query", {
+            "sql": "SELECT count(*) AS n FROM refining.pg_tables",
+            "database": "landing"}, token=VIEWER_TOKEN)
+        assert body["result"]["isError"] is True
+        assert "outside the granted" in body["result"]["content"][0]["text"]
+
+        # sanity: a landing-flavored alias without cross-db dots passes
+        status, body = mcp_tool("query", {
+            "sql": "SELECT i FROM range(3) AS landing_alias(i)",
+            "database": "landing"}, token=VIEWER_TOKEN)
+        assert body["result"]["isError"] is False
+
+    def test_get_job_on_ingest_job(self):
+        # id: API-063
+        # ingest results have a different shape than query results —
+        # get_job must return them verbatim, not crash the transport
+        path = create_dummy_parquet(5)
+        if path is None:
+            pytest.skip("pyarrow not installed")
+        try:
+            with open(path, "rb") as f:
+                status, body = api("POST", "/ingest", files={
+                    "file": ("mcp_ingest.parquet", f, "application/octet-stream")
+                }, data={"table": "mcp_ingest_kind_check"})
+            assert status == 202
+            ingest_id = body["job_id"]
+
+            for _ in range(30):
+                s, b = api("GET", f"/ingest/{ingest_id}")
+                if b.get("status") in ("succeed", "failed"):
+                    break
+                time.sleep(1)
+            assert b["status"] == "succeed"
+
+            status, body = mcp_tool("get_job", {"job_id": ingest_id})
+            data = tool_text(body)
+            assert data["status"] == "succeed"
+            assert data["result"]["table"] == "mcp_ingest_kind_check"
+        finally:
+            os.unlink(path)
+
     def test_async_flip_and_poll(self):
         # id: API-061
         # heavy query exceeds the 4s sync budget: returns a job_id, then

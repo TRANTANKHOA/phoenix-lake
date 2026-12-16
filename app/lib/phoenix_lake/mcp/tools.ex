@@ -106,7 +106,8 @@ defmodule PhoenixLake.MCP.Tools do
 
     with :ok <- require_user(user),
          :ok <- require_read(user, database),
-         :ok <- require_sql(sql) do
+         :ok <- require_sql(sql),
+         :ok <- reject_cross_database(sql, database) do
       case DuckdbClient.run_query(sql, @sync_budget_ms, database, read_only: true) do
         {:ok, result} ->
           {:ok, shape_result(result, row_limit)}
@@ -130,18 +131,23 @@ defmodule PhoenixLake.MCP.Tools do
     with :ok <- require_user(user),
          :ok <- require_admin(user),
          {:ok, job} <- fetch_job(arg(args, :job_id)) do
-      case job.status do
-        "succeed" ->
+      case {job.status, job.kind} do
+        {"succeed", "query"} ->
           {:ok,
            job.result
            |> shape_result(@row_limit_default)
            |> Map.put(:job_id, job.id)
            |> Map.put(:status, "succeed")}
 
-        "failed" ->
+        # ingest results have a different shape — return the payload
+        # verbatim instead of FunctionClauseError-ing the transport
+        {"succeed", _other_kind} ->
+          {:ok, %{job_id: job.id, status: "succeed", result: job.result}}
+
+        {"failed", _} ->
           {:ok, %{job_id: job.id, status: "failed", error: job.error}}
 
-        status ->
+        {status, _} ->
           {:ok, %{job_id: job.id, status: status}}
       end
     end
@@ -191,6 +197,33 @@ defmodule PhoenixLake.MCP.Tools do
 
   defp require_sql(sql) when is_binary(sql) and sql != "", do: :ok
   defp require_sql(_), do: {:error, "'sql' must be a non-empty string"}
+
+  # The grant check authorizes the `database` ARGUMENT — SQL text could
+  # still fully-qualify into another catalog (SELECT * FROM refining.x
+  # with database: "landing"). Word-bounded scan for other database
+  # prefixes; the real fix (per-database ATTACH posture) is future work.
+  # REST carries the same gap for human callers (noted in MCP_SERVER.md).
+  defp reject_cross_database(sql, database) do
+    others =
+      ["landing", "refining", "reporting"]
+      |> List.delete(database)
+      |> Enum.filter(&contains_database_reference?(sql, &1))
+
+    case others do
+      [] -> :ok
+      [first | _] -> {:error, "forbidden: SQL references database '#{first}' outside the granted '#{database}'"}
+    end
+  end
+
+  # match "db." and "db<space>AS aliases but not the word inside identifiers:
+  # `landing.foo`, `landing AS l`, `from landing;` — prefix-dot is the load-bearing case
+  defp contains_database_reference?(sql, db) do
+    down = String.downcase(sql)
+    Regex.scan(~r/[a-z_][a-z0-9_]*\s*\.\s*[a-z_"']/u, down)
+    |> Enum.any?(fn [match | _] ->
+      String.trim_trailing(match) |> String.split(~r/\s*\.\s*/) |> hd() == db
+    end)
+  end
 
   defp flip_to_job(sql, database) do
     with {:ok, job} <- Jobs.enqueue_query(sql, database, read_only: true) do

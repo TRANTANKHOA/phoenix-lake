@@ -79,6 +79,21 @@ says we want them.
   by the exact kind of client it was built for. User config changes
   happen only on explicit approval.
 
+## Known v1 limitations (from the M2+M3 self-review)
+
+- **Cross-database SQL**: the grant check authorizes the `database`
+  argument; the SQL text could still fully-qualify another catalog. The
+  MCP query tool rejects word-bounded references to other database
+  prefixes as defense-in-depth; the real fix (per-database ATTACH
+  posture) is future work. The REST API carries the same gap for human
+  callers — same fix applies there.
+- **Single GenServer**: tool calls execute inside the hermes server
+  process; a 4s query blocks every session's request. Fine at dev
+  scale; a Task-based handler is the follow-up if concurrency bites.
+- **`read_only` is lost on REST retry**: it rides the Oban args, and
+  `Jobs.retry/1` re-enqueues without it. Persisting it on the job row
+  needs a schema migration (backlog).
+
 ## Non-goals (v1)
 
 Resources/prompts MCP primitives (tools only), stdio transport, write

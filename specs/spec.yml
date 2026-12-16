@@ -996,3 +996,37 @@ specs:
       - get_job as admin eventually reports succeed with the shaped result
     tests:
       - tests/test_api.py#API-061
+  - id: SPEC-058
+    title: "MCP query rejects cross-database SQL"
+    type: mcp
+    aspect: grants
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      A viewer granted read on landing only, submitting SQL that fully-qualifies tables in another database while declaring database landing
+    when: |
+      The query tool validates the request
+    then:
+      - The tool returns isError true noting the database outside the grant
+      - SQL with same-database aliases and no cross-database references passes the guard
+    tests:
+      - tests/test_api.py#API-062
+
+  - id: SPEC-059
+    title: "MCP get_job tolerates non-query job results"
+    type: mcp
+    aspect: resilience
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An ingest job that succeeded, whose result payload has the ingest shape rather than the query shape
+    when: |
+      The get_job tool is called with that job id
+    then:
+      - The ingest result is returned verbatim without crashing the transport
+    tests:
+      - tests/test_api.py#API-063
