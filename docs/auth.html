@@ -45,6 +45,15 @@
 <h1>Auth Module</h1>
 <p class="subtitle">Two authentication paths, one authorization model. All auth logic lives in the control plane — DuckDB never sees unauthenticated requests.</p>
 
+<div class="card" style="border-left:4px solid #059669;margin-bottom:24px;padding:14px 18px;">
+  <strong>Implementation status:</strong> the Bearer-token path is <em>live</em> (M2): tokens
+  <code>pk_live_&lt;48 chars&gt;</code>, prefix lookup over the random part + bcrypt verify,
+  roles (admin/editor/viewer) and wildcard grants, 401/403 JSON error bodies. Dev seeds ship four
+  identities (admin/editor/viewer/expired) with deterministic tokens — dev trust domain only.
+  The IdP/session path and the <code>/v1/auth</code> token-management endpoints remain drafts (M4).
+  AI assistants authenticate the same way through <a href="api.html">POST /v1/mcp</a> (M3).
+</div>
+
 <div class="stat-grid">
   <div class="stat"><span class="num">2</span><span class="label">Auth paths</span></div>
   <div class="stat"><span class="num">3</span><span class="label">Roles</span></div>

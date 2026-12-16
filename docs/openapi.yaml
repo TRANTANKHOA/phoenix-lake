@@ -26,6 +26,8 @@ tags:
     description: List tables and schemas
   - name: Health
     description: Service health checks
+  - name: MCP
+    description: Model Context Protocol endpoint for AI assistants
 
 paths:
   /databases:
@@ -34,6 +36,10 @@ paths:
       summary: List DuckLake databases
       description: Returns the three enforced databases (landing, refining, reporting) with metadata.
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: List of databases
           content:
@@ -59,6 +65,10 @@ paths:
             schema:
               $ref: '#/components/schemas/DatabaseCreate'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '201':
           description: Database created
           content:
@@ -79,6 +89,10 @@ paths:
           schema:
             type: string
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Database details
           content:
@@ -103,6 +117,10 @@ paths:
             schema:
               $ref: '#/components/schemas/DatabaseUpdate'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Database updated
           content:
@@ -123,6 +141,10 @@ paths:
           schema:
             type: string
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Database deleted
           content:
@@ -146,6 +168,8 @@ paths:
             schema:
               $ref: '#/components/schemas/QueryRequest'
       responses:
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Query completed within timeout
           content:
@@ -170,6 +194,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Query status with results when complete
           content:
@@ -186,6 +214,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Query cancelled
           content:
@@ -220,6 +252,10 @@ paths:
                   type: string
                   description: Target table name (inferred from filename if omitted)
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '202':
           description: Ingestion job enqueued
           content:
@@ -236,6 +272,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Ingestion status
           content:
@@ -252,6 +292,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Ingestion job cancelled
           content:
@@ -276,6 +320,10 @@ paths:
             type: integer
             default: 100
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: List of tables
           content:
@@ -297,6 +345,10 @@ paths:
             schema:
               $ref: '#/components/schemas/TableCreate'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '201':
           description: Table created
           content:
@@ -322,6 +374,10 @@ paths:
           schema:
             type: string
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Table details including schema
           content:
@@ -351,6 +407,10 @@ paths:
             schema:
               $ref: '#/components/schemas/TableUpdate'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Table updated
           content:
@@ -376,6 +436,10 @@ paths:
           schema:
             type: string
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Table deleted
           content:
@@ -406,6 +470,8 @@ paths:
             type: integer
             default: 50
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: List of jobs
           content:
@@ -425,6 +491,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Job details
           content:
@@ -441,6 +509,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Job cancelled
           content:
@@ -457,6 +527,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Job retrying
           content:
@@ -609,6 +681,34 @@ paths:
                 $ref: '#/components/schemas/Health'
         '503':
           description: Service not ready
+
+  /mcp:
+    post:
+      tags: [MCP]
+      summary: MCP endpoint (Streamable HTTP, JSON-RPC 2.0)
+      description: |
+        Model Context Protocol server (architecture/MCP_SERVER.md).
+        initialize requires Bearer auth like every other endpoint; clients
+        complete the initialize handshake and track the Mcp-Session-Id
+        response header. Tool catalog: list_databases, list_tables,
+        describe_table, query (read-only, row-capped, 4KB cell truncation),
+        get_job (admin-only in v1). The body is a JSON-RPC request; responses
+        are JSON-RPC results or errors.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: JSON-RPC response (result or error)
+        '400':
+          description: JSON-RPC protocol error (parse error, invalid request)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '405':
+          description: Method not allowed (POST only in v1)
 
 components:
   schemas:
@@ -947,6 +1047,22 @@ components:
                   message:
                     type: string
 
+    Forbidden:
+      description: Authenticated but not granted this action (role/grant denial)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: forbidden
+                  message:
+                    type: string
+                    example: Insufficient permissions
     Unauthorized:
       description: Missing or invalid authentication
       content:

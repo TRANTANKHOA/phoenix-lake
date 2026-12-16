@@ -424,6 +424,13 @@ defmodule PhoenixLakeWeb.Plugs.Auth do
     # The stored key_hash is a bcrypt digest (random salt), so it cannot be
     # matched by an equality lookup. Look up the token by its 8-char prefix,
     # then verify the full secret against the stored hash with Bcrypt.verify_pass/2.
+    #
+    # FLAW IN THIS SKETCH (caught in M2 implementation): slicing the key from
+    # 0 returns the literal "pk_live_" for EVERY token, collapsing the index
+    # to one bucket. As built, the prefix is the first 8 chars of the RANDOM
+    # part (after "pk_live_") — see Token.prefix_for/1:
+    #   [_literal, random] = String.split(key, "pk_live_", parts: 2)
+    #   String.slice(random, 0, 8)
     prefix = String.slice(key, 0, 8)
 
     case PhoenixLake.Repo.get_by(Token, key_prefix: prefix) do
@@ -663,6 +670,10 @@ end
 # path uses `Authorization: Bearer pk_live_...` (no cookie), so it is CSRF-exempt.
 
 pipeline :api do
+  plug :accepts, ["json"]
+end
+
+pipeline :api_auth do
   plug PhoenixLakeWeb.Plugs.Auth
 end
 
@@ -675,11 +686,17 @@ scope "/auth", PhoenixLakeWeb do
   delete "/logout", AuthController, :logout
 end
 
-# API routes
+# API routes. /health deliberately PUBLIC (SPEC-038: liveness probes must
+# not authenticate) — the original sketch put it behind :api auth; as built,
+# it lives in its own unauthenticated scope (as-built fix, M2)
 scope "/v1", PhoenixLakeWeb do
   pipe_through :api
 
   get "/health", HealthController, :index
+end
+
+scope "/v1", PhoenixLakeWeb do
+  pipe_through [:api, :api_auth]
 
   get "/databases", DatabaseController, :index
   post "/databases", DatabaseController, :create
