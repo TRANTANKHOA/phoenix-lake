@@ -46,14 +46,13 @@ defmodule PhoenixLakeWeb.Router do
   end
 
   # MCP endpoint (architecture/MCP_SERVER.md): initialize requires auth
-  # like everything else on /v1; hermes' plug propagates conn assigns
-  # into tool handlers' frame. Kept in a scope WITHOUT the PhoenixLakeWeb
-  # alias — the forward target would otherwise be expanded to
-  # PhoenixLakeWeb.Hermes…
+  # like everything else on /v1. Plugs.MCPEntry chains a method guard
+  # (GET → 405) in front of hermes' plug — see its moduledoc for why the
+  # standalone SSE stream must stay closed. A local module target also
+  # sidesteps scope-alias expansion of forwarded plugs.
   scope "/v1" do
     pipe_through [:api, :api_auth]
 
-    forward "/mcp", Hermes.Server.Transport.StreamableHTTP.Plug,
-      server: PhoenixLake.MCP.Server
+    forward "/mcp", PhoenixLakeWeb.Plugs.MCPEntry
   end
 end

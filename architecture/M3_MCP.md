@@ -66,7 +66,7 @@ REST API uses. Tools-first; the UI milestone shifts to M4.
 #### Task 6: Dogfood — use it from a real client
 - **File**: user's ZCode MCP config (approval required)
 - **Description**: register the dev endpoint, ask real questions against seeded + ingested data, record findings; docs sync (MCP page in docs/, README structure).
-- **Status**: open
+- **Status**: done 2026-12-17 — registered in user ZCode config (approved); verified with the official Python MCP SDK after fixing hermes GET-SSE/202 interop (GET now 405 via Plugs.MCPEntry). Desktop app needs a restart to pick up the config entry (boot-time snapshot).
 - **Depends on**: 5
 
 ### Testing Strategy

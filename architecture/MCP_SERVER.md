@@ -61,6 +61,12 @@ says we want them.
 - Session handling: stateless-per-request for v1 (Streamable HTTP allows
   it; `initialize` renegotiated per connection by clients is acceptable
   overhead at our scale). `Mcp-Session-Id` support deferred.
+- **GET → 405** (dogfood finding, 2026-12-17): hermes 0.14.1 routes
+  request responses through a standalone SSE GET stream when one is
+  open, answering the POST with 202 — official SDKs reject that.
+  `PhoenixLakeWeb.Plugs.MCPEntry` returns 405 for GET (spec-permitted),
+  keeping every client on inline-JSON POSTs. Verified with the official
+  Python MCP SDK (initialize → tools/list → tools/call round-trip).
 - `tools/list` advertises the catalog with JSON-Schema inputs derived
   from the tool definitions.
 - Errors: JSON-RPC errors for protocol misuse; tool-level failures as
