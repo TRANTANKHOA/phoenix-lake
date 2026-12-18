@@ -242,3 +242,6 @@ docs/spec.html
 # vendored LiveView client — rebuilt by `mix assets.vendor`
 app/priv/static/assets/phoenix.min.js
 app/priv/static/assets/phoenix_live_view.js
+
+# native-mode plane data (bin/dev-native.sh)
+/data/
