@@ -1,0 +1,20 @@
+<div class="app">
+  <nav class="navbar">
+    <a href="/" class="brand">🦆 Phoenix Lake</a>
+    <div class="nav-links">
+      <a href="/">Dashboard</a>
+      <a href="/query">Query</a>
+      <a href="/datasets">Datasets</a>
+      <a href="/jobs">Jobs</a>
+      <a href="/ingest">Ingest</a>
+    </div>
+    <div class="nav-user">
+      <span class="user-badge"><%= @current_user.name %></span>
+      <span class={"user-role role-#{@current_user.role}"}><%= @current_user.role %></span>
+      <a href="/logout">Logout</a>
+    </div>
+  </nav>
+  <main class="content">
+    <%= @inner_content %>
+  </main>
+</div>

@@ -16,6 +16,9 @@ COPY app/lib ./lib
 COPY app/priv ./priv
 
 ENV MIX_ENV=prod
+# refresh the vendored LiveView client JS into priv/static (no node here)
+RUN mix assets.vendor
+
 RUN mix release
 
 # Stage 2: Runtime — Phoenix + stateless Oban workers. No DuckDB binary

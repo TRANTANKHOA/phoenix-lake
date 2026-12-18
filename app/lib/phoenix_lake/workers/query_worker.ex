@@ -24,9 +24,9 @@ defmodule PhoenixLake.Workers.QueryWorker do
       job ->
         Jobs.mark_running(job)
 
-        # read_only rides in the Oban args (MCP-originated queries); the
-        # registry row doesn't persist it — a REST retry re-runs writable
-        case ServiceRunner.run(id, job.sql, read_only: args["read_only"] == true) do
+        # read_only lives on the job row; retry keeps the guarantee
+        # (Oban args copy consulted only for in-flight pre-migration jobs)
+        case ServiceRunner.run(id, job.sql, read_only: job.read_only or args["read_only"] == true) do
           {:ok, result} ->
             refresh(job) |> Jobs.update_status("succeed", result)
             :ok

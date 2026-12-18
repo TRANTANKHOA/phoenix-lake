@@ -9,6 +9,46 @@ defmodule PhoenixLakeWeb.Router do
     plug PhoenixLakeWeb.Plugs.Auth
   end
 
+  # M4 UI — browser session auth (UI_DESIGN.md). IdP/OAuth is future
+  # work; login is API-token based (architecture/M4_UI.md scope cuts).
+  pipeline :browser do
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :protect_from_forgery
+    plug :put_root_layout, {PhoenixLakeWeb.Layouts, :root}
+  end
+
+  pipeline :browser_auth do
+    plug PhoenixLakeWeb.Plugs.BrowserAuth
+  end
+
+  scope "/", PhoenixLakeWeb do
+    pipe_through [:browser]
+
+    get "/login", SessionController, :login
+    post "/login", SessionController, :create
+    get "/logout", SessionController, :delete
+  end
+
+  scope "/", PhoenixLakeWeb do
+    pipe_through [:browser, :browser_auth]
+
+    # the mount hook re-resolves the session for the websocket leg (the
+    # plug only covers the initial HTTP render)
+    live_session :authenticated, on_mount: {PhoenixLakeWeb.LiveUserAuth, :cont} do
+      live "/", DashboardLive
+      live "/query", QueryLive
+      live "/datasets", DatasetsLive
+      live "/datasets/:database/:table", TableLive
+      live "/jobs", JobsLive
+      live "/ingest", IngestLive
+    end
+
+    # browser twin of the API ingest (IngestPageController moduledoc)
+    post "/ingest", IngestPageController, :create
+  end
+
   # liveness probe — deliberately unauthenticated (SPEC-038)
   scope "/v1", PhoenixLakeWeb do
     pipe_through :api

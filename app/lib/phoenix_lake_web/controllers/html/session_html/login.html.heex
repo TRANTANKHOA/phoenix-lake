@@ -1,0 +1,14 @@
+<div class="login-wrap">
+  <div class="card">
+    <h1>🦆 Phoenix Lake</h1>
+    <p style="color: var(--color-muted)">Sign in with an API token (<code>pk_live_…</code>)</p>
+    <%= if @error do %>
+      <div class="banner banner-error"><%= @error %></div>
+    <% end %>
+    <form method="post" action="/login">
+      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+      <input type="password" name="token" value={@token} placeholder="pk_live_…" autofocus autocomplete="off" />
+      <button type="submit">Sign in</button>
+    </form>
+  </div>
+</div>

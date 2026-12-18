@@ -23,6 +23,7 @@ defmodule PhoenixLake.Schemas.Job do
     field :oban_job_id, :integer
     field :table_name, :string
     field :source_key, :string
+    field :read_only, :boolean, default: false
 
     timestamps(type: :utc_datetime, inserted_at: :created_at)
   end
@@ -41,7 +42,8 @@ defmodule PhoenixLake.Schemas.Job do
       :service_job_id,
       :oban_job_id,
       :table_name,
-      :source_key
+      :source_key,
+      :read_only
     ])
     |> Ecto.Changeset.validate_required([:id, :status, :queue])
   end

@@ -23,6 +23,9 @@ config :logger, :console,
 
 config :phoenix, :json_library, Jason
 
+# M4 UI: heex templates (Phoenix core doesn't ship the engine)
+config :phoenix, :template_engines, heex: Phoenix.LiveView.HTMLEngine
+
 config :oban,
   repo: PhoenixLake.Repo,
   queues: [interactive: 10, ingest: 5]

@@ -200,29 +200,13 @@ defmodule PhoenixLake.MCP.Tools do
 
   # The grant check authorizes the `database` ARGUMENT — SQL text could
   # still fully-qualify into another catalog (SELECT * FROM refining.x
-  # with database: "landing"). Word-bounded scan for other database
-  # prefixes; the real fix (per-database ATTACH posture) is future work.
-  # REST carries the same gap for human callers (noted in MCP_SERVER.md).
+  # with database: "landing"). Shared with the REST query controller via
+  # PhoenixLake.SqlGuard; the real fix (per-database ATTACH posture) is
+  # future work. Catalogs resolve dynamically so admin-created databases
+  # are covered too.
   defp reject_cross_database(sql, database) do
-    others =
-      ["landing", "refining", "reporting"]
-      |> List.delete(database)
-      |> Enum.filter(&contains_database_reference?(sql, &1))
-
-    case others do
-      [] -> :ok
-      [first | _] -> {:error, "forbidden: SQL references database '#{first}' outside the granted '#{database}'"}
-    end
-  end
-
-  # match "db." and "db<space>AS aliases but not the word inside identifiers:
-  # `landing.foo`, `landing AS l`, `from landing;` — prefix-dot is the load-bearing case
-  defp contains_database_reference?(sql, db) do
-    down = String.downcase(sql)
-    Regex.scan(~r/[a-z_][a-z0-9_]*\s*\.\s*[a-z_"']/u, down)
-    |> Enum.any?(fn [match | _] ->
-      String.trim_trailing(match) |> String.split(~r/\s*\.\s*/) |> hd() == db
-    end)
+    catalogs = Catalog.list_databases() |> Enum.map(& &1.name)
+    PhoenixLake.SqlGuard.reject_cross_database(sql, database, catalogs)
   end
 
   defp flip_to_job(sql, database) do

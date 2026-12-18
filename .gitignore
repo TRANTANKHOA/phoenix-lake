@@ -238,3 +238,7 @@ $RECYCLE.BIN/
 
 # Deploy-time render of the spec tree (CI writes it into docs/ before Pages upload)
 docs/spec.html
+
+# vendored LiveView client — rebuilt by `mix assets.vendor`
+app/priv/static/assets/phoenix.min.js
+app/priv/static/assets/phoenix_live_view.js

@@ -57,6 +57,8 @@ defmodule PhoenixLake.MixProject do
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       # seeds run in test too: controller tests create tables in `landing`
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "run priv/repo/seeds.exs", "test"],
+      # refresh vendored LiveView client JS from deps (no node in this project)
+      "assets.vendor": ["run scripts/vendor_assets.exs"],
       "assets.deploy": ["esbuild default --minify", "phx.digest"]
     ]
   end

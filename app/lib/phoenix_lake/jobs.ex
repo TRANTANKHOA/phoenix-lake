@@ -31,6 +31,18 @@ defmodule PhoenixLake.Jobs do
     |> Repo.all()
   end
 
+  # recent jobs with sql visible (list/1 deliberately hides it along with
+  # result; these are bounded, UI-facing reads)
+  def recent(kind, n) when is_binary(kind) and is_integer(n) and n > 0 do
+    from(j in Job,
+      where: j.kind == ^kind,
+      order_by: [desc: j.updated_at],
+      limit: ^n,
+      select: map(j, [:id, :kind, :status, :queue, :sql, :database, :table_name, :error, :created_at, :updated_at])
+    )
+    |> Repo.all()
+  end
+
   defp filter_status(query, nil), do: query
   defp filter_status(query, status), do: where(query, [j], j.status == ^status)
 
@@ -41,10 +53,14 @@ defmodule PhoenixLake.Jobs do
 
   def enqueue_query(sql, database, opts \\ []) do
     id = generate_id()
-    worker_args = %{"job_id" => id, "read_only" => Keyword.get(opts, :read_only, false)}
+    read_only = Keyword.get(opts, :read_only, false)
+    # read_only persists on the registry row — a REST retry keeps the
+    # guarantee (Oban args copy stays for in-flight-job compat)
+    worker_args = %{"job_id" => id, "read_only" => read_only}
 
     with {:ok, job} <-
-           %Job{id: id, kind: "query", queue: "interactive", sql: sql, database: database}
+           %Job{id: id, kind: "query", queue: "interactive", sql: sql, database: database,
+             read_only: read_only}
            |> Job.changeset(%{})
            |> Repo.insert(),
          {:ok, %Oban.Job{id: oban_id}} <-
