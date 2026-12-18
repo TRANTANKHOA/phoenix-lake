@@ -1,7 +1,57 @@
+<!-- Single-sourced: this file generates docs/dbt.html via scripts/render_docs.py.
+     Git-synced workflow SVG ported from the hand page 2026-12-19; the page's
+     code blocks mirror the md fences. Edit HERE, never in docs/. -->
 # 09 — dbt integration
 
 Users bring their own dbt models via a Git-synced workflow. The platform
 provides the execution environment; the user provides the SQL.
+
+
+<div class="diagram">
+  <p class="diagram-title">Git-synced dbt workflow</p>
+  <svg viewBox="0 0 800 180" xmlns="http://www.w3.org/2000/svg">
+    <!-- User's Repo -->
+    <rect x="20" y="30" width="140" height="120" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="90" y="55" font-size="12" fill="#1e293b" font-weight="600" text-anchor="middle">User's Repo</text>
+    <text x="90" y="75" font-size="10" fill="#64748b" text-anchor="middle">GitHub / GitLab</text>
+    <text x="90" y="100" font-size="9" fill="#475569" text-anchor="middle">dbt_project.yml</text>
+    <text x="90" y="115" font-size="9" fill="#475569" text-anchor="middle">ducklake.yml</text>
+    <text x="90" y="130" font-size="9" fill="#475569" text-anchor="middle">models/*.sql</text>
+    
+    <!-- Arrow -->
+    <line x1="170" y1="90" x2="220" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+    <text x="195" y="80" font-size="9" fill="#64748b" text-anchor="middle">push</text>
+    
+    <!-- Phoenix -->
+    <rect x="220" y="30" width="120" height="120" rx="8" fill="#ede9fe" stroke="#c4b5fd" stroke-width="1"/>
+    <text x="280" y="55" font-size="12" fill="#7c3aed" font-weight="600" text-anchor="middle">Phoenix</text>
+    <text x="280" y="75" font-size="9" fill="#475569" text-anchor="middle">validate</text>
+    <text x="280" y="90" font-size="9" fill="#475569" text-anchor="middle">enqueue job</text>
+    <text x="280" y="105" font-size="9" fill="#475569" text-anchor="middle">generate</text>
+    <text x="280" y="118" font-size="9" fill="#475569" text-anchor="middle">profiles.yml</text>
+    
+    <!-- Arrow -->
+    <line x1="350" y1="90" x2="400" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+    
+    <!-- DuckDB Worker -->
+    <rect x="400" y="30" width="140" height="120" rx="8" fill="#dbeafe" stroke="#93c5fd" stroke-width="1"/>
+    <text x="470" y="55" font-size="12" fill="#1d4ed8" font-weight="600" text-anchor="middle">DuckDB Worker</text>
+    <text x="470" y="75" font-size="9" fill="#475569" text-anchor="middle">clone repo</text>
+    <text x="470" y="90" font-size="9" fill="#475569" text-anchor="middle">dbt run</text>
+    <text x="470" y="105" font-size="9" fill="#475569" text-anchor="middle">write Parquet</text>
+    <text x="470" y="118" font-size="9" fill="#475569" text-anchor="middle">publish snapshot</text>
+    
+    <!-- Arrow -->
+    <line x1="550" y1="90" x2="600" y2="90" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+    
+    <!-- DuckLake Catalogs -->
+    <rect x="600" y="30" width="180" height="120" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1"/>
+    <text x="690" y="55" font-size="12" fill="#166534" font-weight="600" text-anchor="middle">DuckLake Catalogs</text>
+    <text x="690" y="80" font-size="10" fill="#475569" text-anchor="middle">landing (source)</text>
+    <text x="690" y="100" font-size="10" fill="#475569" text-anchor="middle">refining (output)</text>
+    <text x="690" y="120" font-size="10" fill="#475569" text-anchor="middle">reporting (output)</text>
+  </svg>
+</div>
 
 ## How it works
 

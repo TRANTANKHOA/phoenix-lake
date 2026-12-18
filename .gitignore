@@ -249,3 +249,7 @@ app/priv/static/assets/phoenix_live_view.js
 # Generated docs pages (architecture/ md is canonical; rendered by
 # scripts/render_docs.py at deploy time — never hand-edit these)
 docs/scaling.html
+docs/architecture.html
+docs/data-flows.html
+docs/phoenix.html
+docs/dbt.html

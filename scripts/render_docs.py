@@ -40,6 +40,34 @@ PAGES = [
         "subtitle": "Reads auto-scale, writes are serialized. The honest decision rule for when this model fits.",
         "active": "scaling.html",
     },
+    {
+        "source": "architecture/ducklake-control-plane/01-architecture.md",
+        "out": "docs/architecture.html",
+        "title": "System Architecture — Phoenix Lake",
+        "subtitle": "Four components, two planes, one invariant.",
+        "active": "architecture.html",
+    },
+    {
+        "source": "architecture/ducklake-control-plane/06-data-flows.md",
+        "out": "docs/data-flows.html",
+        "title": "Data Flows — Phoenix Lake",
+        "subtitle": "Three flows exercise the whole system. Each follows the same invariant.",
+        "active": "data-flows.html",
+    },
+    {
+        "source": "architecture/ducklake-control-plane/02-phoenix-app.md",
+        "out": "docs/phoenix.html",
+        "title": "Phoenix — Phoenix Lake",
+        "subtitle": "Phoenix does no heavy data work; it coordinates. API, LiveView, Oban, Auth — the brain of the system.",
+        "active": "phoenix.html",
+    },
+    {
+        "source": "architecture/ducklake-control-plane/09-dbt-integration.md",
+        "out": "docs/dbt.html",
+        "title": "dbt Integration — Phoenix Lake",
+        "subtitle": "Users bring their own dbt models via Git-synced repos. The platform provides the execution environment; the user provides the SQL.",
+        "active": "dbt.html",
+    },
 ]
 
 # Shared-runtime principle (user directive 2026-12-19): EVERY docs page flows
@@ -48,13 +76,9 @@ PAGES = [
 # facts/diagrams INTO the md, keep md-only sections), then move the entry
 # into PAGES and git rm the hand page. This list is the remaining queue.
 PENDING = [
-    {"out": "docs/architecture.html", "source": "architecture/ducklake-control-plane/01-architecture.md"},
-    {"out": "docs/phoenix.html", "source": "architecture/ducklake-control-plane/02-phoenix-app.md"},
     {"out": "docs/duckdb-service.html", "source": "architecture/ducklake-control-plane/03-duckdb-service.md"},
     {"out": "docs/postgres.html", "source": "architecture/ducklake-control-plane/04-postgres-ducklake.md"},
     {"out": "docs/s3.html", "source": "architecture/ducklake-control-plane/05-s3-storage.md"},
-    {"out": "docs/data-flows.html", "source": "architecture/ducklake-control-plane/06-data-flows.md"},
-    {"out": "docs/dbt.html", "source": "architecture/ducklake-control-plane/09-dbt-integration.md"},
     {"out": "docs/auth.html", "source": "architecture/AUTH_MODULE.md"},
     # bespoke-content pages: migrate with md+raw-HTML sources of their own
     {"out": "docs/deployment.html", "source": None},

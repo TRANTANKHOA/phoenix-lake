@@ -1,3 +1,7 @@
+<!-- Single-sourced: this file generates docs/phoenix.html via scripts/render_docs.py.
+     Query-routing SVG ported from the hand page 2026-12-19; the page's spec-rows
+     and info callouts were condensed duplicates of the section prose and stayed
+     md-only. Edit HERE, never in docs/. -->
 # 02 — Phoenix application
 
 Phoenix is the control plane. It does no heavy data work; it coordinates.
@@ -24,6 +28,57 @@ The key rule: the API never blocks a web process on a large scan. Either the
 query is small and bounded, or it becomes a job.
 
 ## Query routing
+
+<div class="diagram">
+  <p class="diagram-title">Query routing decision</p>
+  <svg viewBox="0 0 800 140" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrowPhoenix" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+      </marker>
+    </defs>
+    
+    <!-- Request -->
+    <rect x="20" y="40" width="100" height="50" rx="6" fill="#7c3aed"/>
+    <text x="70" y="62" font-size="9" fill="white" text-anchor="middle">Request</text>
+    <text x="70" y="76" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">API/LiveView</text>
+    
+    <!-- Arrow -->
+    <line x1="120" y1="65" x2="160" y2="65" stroke="#64748b" stroke-width="1" marker-end="url(#arrowPhoenix)"/>
+    
+    <!-- DuckDB call -->
+    <rect x="160" y="40" width="120" height="50" rx="6" fill="#1d4ed8"/>
+    <text x="220" y="62" font-size="9" fill="white" text-anchor="middle">DuckDB call</text>
+    <text x="220" y="76" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">sync: 2m / kill: 60m</text>
+    
+    <!-- Decision diamond -->
+    <polygon points="330,65 360,40 390,65 360,90" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="360" y="69" font-size="8" fill="#92400e" text-anchor="middle">complete?</text>
+    
+    <!-- Yes path -->
+    <line x1="390" y1="65" x2="440" y2="65" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arrowPhoenix)"/>
+    <text x="415" y="57" font-size="8" fill="#22c55e" text-anchor="middle">yes</text>
+    <rect x="440" y="40" width="100" height="50" rx="6" fill="#22c55e"/>
+    <text x="490" y="62" font-size="9" fill="white" text-anchor="middle">Stream</text>
+    <text x="490" y="76" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">results</text>
+    
+    <!-- No path -->
+    <line x1="360" y1="90" x2="360" y2="115" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="370" y="105" font-size="8" fill="#ef4444">no</text>
+    <line x1="360" y1="115" x2="440" y2="115" stroke="#ef4444" stroke-width="1.5" marker-end="url(#arrowPhoenix)"/>
+    <rect x="440" y="100" width="120" height="30" rx="6" fill="#ef4444"/>
+    <text x="500" y="119" font-size="9" fill="white" text-anchor="middle">Enqueue Oban job</text>
+    
+    <!-- Arrow to handle -->
+    <line x1="560" y1="115" x2="600" y2="115" stroke="#64748b" stroke-width="1" marker-end="url(#arrowPhoenix)"/>
+    <rect x="600" y="100" width="100" height="30" rx="6" fill="#64748b"/>
+    <text x="650" y="119" font-size="9" fill="white" text-anchor="middle">Return handle</text>
+    
+    <!-- Arrow to client -->
+    <line x1="700" y1="115" x2="740" y2="115" stroke="#64748b" stroke-width="1" marker-end="url(#arrowPhoenix)"/>
+    <text x="750" y="119" font-size="9" fill="#475569">→ client</text>
+  </svg>
+</div>
 
 The API decides per-request whether to run a query synchronously or enqueue it.
 The routing uses a timeout-based fallback:
