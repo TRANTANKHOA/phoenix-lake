@@ -14,6 +14,7 @@ defmodule PhoenixLakeWeb.QueryLive do
 
   @default_timeout_ms 30_000
   @row_cap 200  # becomes a socket assign — templates read assigns, not attrs
+  @timeout_choices [{"5 s", 5_000}, {"30 s", 30_000}, {"1 m", 60_000}, {"5 m", 300_000}]
 
   def mount(_params, _session, socket) do
     if connected?(socket), do: :timer.send_interval(2_000, self(), :poll)
@@ -27,7 +28,9 @@ defmodule PhoenixLakeWeb.QueryLive do
         status: nil,
         recent: [],
         local_history: [],
-        row_cap: @row_cap
+        row_cap: @row_cap,
+        timeout_ms: @default_timeout_ms,
+        timeout_choices: @timeout_choices
       )
 
     {:ok, socket}
@@ -63,6 +66,13 @@ defmodule PhoenixLakeWeb.QueryLive do
           <select phx-change="database" id="database">
             <%= for db <- @databases do %>
               <option value={db} selected={db == @database}><%= db %></option>
+            <% end %>
+          </select>
+        </label>
+        <label>Timeout
+          <select phx-change="timeout">
+            <%= for {label, ms} <- @timeout_choices do %>
+              <option value={ms} selected={ms == @timeout_ms}><%= label %></option>
             <% end %>
           </select>
         </label>
@@ -140,6 +150,13 @@ defmodule PhoenixLakeWeb.QueryLive do
     {:noreply, assign(socket, sql: sql)}
   end
 
+  def handle_event("timeout", %{"timeout_ms" => ms}, socket) do
+    case Integer.parse(ms) do
+      {n, _} -> {:noreply, assign(socket, timeout_ms: n)}
+      :error -> {:noreply, socket}
+    end
+  end
+
   def handle_event("run", _, socket) do
     %{current_user: user} = socket.assigns
     sql = String.trim(socket.assigns.sql || "")
@@ -154,7 +171,7 @@ defmodule PhoenixLakeWeb.QueryLive do
 
       true ->
         # browser surface is read-only like POST /v1/query (SPEC-060)
-        case DuckdbClient.run_query(sql, @default_timeout_ms, database, read_only: true) do
+        case DuckdbClient.run_query(sql, socket.assigns.timeout_ms, database, read_only: true) do
           {:ok, result} ->
             {:noreply,
              assign(socket, result: result, error: nil, job_id: nil, status: nil,

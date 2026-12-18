@@ -45,6 +45,11 @@ body {
   text-decoration: none; color: var(--color-muted);
 }
 .nav-links a:hover { background: var(--color-bg); color: var(--color-text); }
+.nav-links a.active {
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--color-phoenix);
+}
 .nav-user { display: flex; align-items: center; gap: 10px; }
 .user-badge { color: var(--color-text); font-weight: 500; }
 .user-role {

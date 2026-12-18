@@ -28,6 +28,19 @@
   socket.connect();
   window.liveSocket = socket;
 
+  // nav: mark the link matching the current page (mockup fidelity gap).
+  // LiveView's connect patch re-renders the nav, so mark both at load
+  // and on LV's own page-loading-stop event (idempotent)
+  var markNav = function () {
+    document.querySelectorAll(".nav-links a").forEach(function (a) {
+      if (a.getAttribute("href") === window.location.pathname) {
+        a.classList.add("active");
+      }
+    });
+  };
+  markNav();
+  window.addEventListener("phx:page-loading-stop", markNav);
+
   // login page: autofocus the token field on EVERY render (the HTML
   // autofocus attr only fires on the initial load, not after a failed
   // login re-render — UX review P2)
