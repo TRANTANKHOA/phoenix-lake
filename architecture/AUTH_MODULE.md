@@ -1,6 +1,54 @@
+<!-- Single-sourced: this file generates docs/auth.html via scripts/render_docs.py.
+     Raw HTML (three html-only flow diagrams, schema/security spec rows, wildcard
+      + role-precedence callouts, decision log, reading list) ported from the hand
+     page 2026-12-19; the hand page's M2 status banner + seeded-token tables were
+     condensed duplicates of md content updated in M2. Edit HERE, never in docs/. -->
 # Auth Module Design
 
 ## Overview
+
+<div class="diagram">
+  <p class="diagram-title">Two auth paths, one authorization model</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant IdP as IdP
+    participant Browser
+    participant Phoenix
+    participant Authorize
+    participant DuckDB
+    participant Postgres
+
+    Note over Browser,IdP: Path 1: Interactive (OAuth2 / OIDC)
+    Browser->>Phoenix: GET /auth/google
+    Phoenix->>IdP: Assent.authorize_url
+    IdP-->>Phoenix: 302 redirect
+    Phoenix-->>Browser: 302 → IdP login
+    Browser->>IdP: User authenticates
+    IdP-->>Phoenix: callback?code=...
+    Phoenix->>IdP: Assent.callback (exchange code)
+    IdP-->>Phoenix: tokens + userinfo
+    Phoenix->>Phoenix: find_or_create_user + role mapping
+    Phoenix-->>Browser: session cookie
+
+    Note over Browser,Phoenix: Path 2: API Token (Bearer)
+    Browser->>Phoenix: POST /v1/query (Bearer pk_live_...)
+    Phoenix->>Phoenix: extract token, bcrypt lookup, attach user + grants
+
+    Note over Authorize,Postgres: Shared Authorization
+    Phoenix->>Authorize: (user, database, table, permission)
+    Authorize->>Postgres: check grants
+    Postgres-->>Authorize: grants[]
+    alt authorized
+        Authorize-->>Phoenix: proceed
+        Phoenix->>DuckDB: scoped query (no auth)
+        DuckDB-->>Phoenix: results
+        Phoenix-->>Browser: 200 OK
+    else denied
+        Authorize-->>Phoenix: deny
+        Phoenix-->>Browser: 403 Forbidden
+    end
+  </div>
+</div>
 
 Two authentication paths that coexist:
 
@@ -48,6 +96,15 @@ plane and never sees unauthenticated requests.
 
 ### User
 
+<div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">email</span><span class="spec-val">:string</span><span>unique, indexed</span></div>
+        <div class="spec-row"><span class="spec-key">name</span><span class="spec-val">:string</span><span>from IdP or admin</span></div>
+        <div class="spec-row"><span class="spec-key">role</span><span class="spec-val">enum</span><span>admin | editor | viewer</span></div>
+        <div class="spec-row"><span class="spec-key">provider</span><span class="spec-val">:string</span><span>google | workos | okta | custom</span></div>
+        <div class="spec-row"><span class="spec-key">provider_uid</span><span class="spec-val">:string</span><span>IdP's unique user ID</span></div>
+        <div class="spec-row"><span class="spec-key">active</span><span class="spec-val">:boolean</span><span>default: true</span></div>
+      </div>
+
 ```elixir
 defmodule PhoenixLake.Accounts.User do
   use Ecto.Schema
@@ -72,6 +129,15 @@ Users can be provisioned two ways:
 
 ### Token (API Keys)
 
+<div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">key_hash</span><span class="spec-val">:string</span><span>bcrypt — never plaintext</span></div>
+        <div class="spec-row"><span class="spec-key">key_prefix</span><span class="spec-val">:string</span><span>first 8 chars for lookup</span></div>
+        <div class="spec-row"><span class="spec-key">name</span><span class="spec-val">:string</span><span>"CI pipeline", "dbt runner"</span></div>
+        <div class="spec-row"><span class="spec-key">scopes</span><span class="spec-val">:array</span><span>["read", "write"]</span></div>
+        <div class="spec-row"><span class="spec-key">expires_at</span><span class="spec-val">:utc_datetime</span><span>optional expiration</span></div>
+        <div class="spec-row"><span class="spec-key">last_used_at</span><span class="spec-val">:utc_datetime</span><span>updated on each validation</span></div>
+      </div>
+
 ```elixir
 defmodule PhoenixLake.Accounts.Token do
   use Ecto.Schema
@@ -92,6 +158,14 @@ end
 **Key format:** `pk_live_<48 random chars>` — hash stored, prefix for ID only.
 
 ### Grant
+
+<div class="info info-green">Wildcard examples: <code>database: "*", table: "*"</code> → full access. <code>database: "landing", table: "orders"</code> → only orders in landing.</div>
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">database</span><span class="spec-val">:string</span><span>"landing", "refining", "reporting", or <code>*</code></span></div>
+    <div class="spec-row"><span class="spec-key">table</span><span class="spec-val">:string</span><span>table name or <code>*</code> for all tables</span></div>
+    <div class="spec-row"><span class="spec-key">permission</span><span class="spec-val">enum</span><span>read | write | admin</span></div>
+  </div>
 
 Row-level access control per dataset and optionally per table.
 
@@ -129,6 +203,39 @@ multiple groups, the highest role wins: admin > editor > viewer.
 ## Authentication Flows
 
 ### Flow 1: Interactive Login (IdP)
+
+<div class="diagram">
+  <p class="diagram-title">OAuth2 / OIDC flow with Assent</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant Browser
+    participant Phoenix
+    participant IdP as IdP (External)
+    participant Postgres
+
+    Browser->>Phoenix: 1. GET /auth/google
+    Phoenix->>IdP: 2. Assent.authorize_url()
+    IdP-->>Phoenix: authorize_url + state
+    Phoenix-->>Browser: 3. 302 redirect → IdP
+
+    Browser->>IdP: 4. User authenticates
+    IdP-->>Browser: 302 redirect → callback
+
+    Browser->>Phoenix: 5. GET /auth/google/callback?code=...&state=...
+    Phoenix->>IdP: 6. Assent.callback(code)
+    IdP-->>Phoenix: access_token + userinfo
+
+    Phoenix->>Postgres: 7. find_or_create_user(email, provider_uid)
+    Postgres-->>Phoenix: user
+
+    Phoenix->>Postgres: 8. fetch groups / directory sync
+    Postgres-->>Phoenix: groups[]
+
+    Phoenix->>Phoenix: 9. map groups → role
+    Phoenix->>Postgres: 10. upsert session
+    Phoenix-->>Browser: Set-Cookie: session=... (SameSite=Strict)
+  </div>
+</div>
 
 ```
 ┌──────────┐     ┌─────────┐     ┌──────────┐     ┌──────────┐
@@ -196,6 +303,47 @@ multiple groups, the highest role wins: admin > editor > viewer.
 - Step 15: Session cookie set for subsequent requests
 
 ### Flow 2: API Token Authentication
+
+<div class="diagram">
+  <p class="diagram-title">Token validation and grant check</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant SDK as SDK / CLI
+    participant AuthPlug as Auth Plug
+    participant AuthzPlug as Authorize Plug
+    participant Controller
+    participant Postgres
+    participant DuckDB
+
+    SDK->>AuthPlug: POST /v1/query (Bearer pk_live_...)
+
+    Note over AuthPlug: Token validation
+    AuthPlug->>AuthPlug: 1. extract token from header
+    AuthPlug->>Postgres: 2. SELECT * FROM tokens WHERE key_prefix = prefix
+    Postgres-->>AuthPlug: token row (key_hash, user_id, scopes)
+    AuthPlug->>AuthPlug: 3. Bcrypt.verify + 4. check expires_at
+    alt valid + not expired
+        AuthPlug->>AuthPlug: 5. update last_used_at, attach user + grants
+    else invalid/expired/missing
+        AuthPlug-->>SDK: 401 Unauthorized
+    end
+
+    Note over AuthzPlug: Authorization check
+    AuthzPlug->>AuthzPlug: 1. extract database + table from body
+    AuthzPlug->>Postgres: 2. check grants (user_id, db, table, permission)
+    Postgres-->>AuthzPlug: grants[]
+    AuthzPlug->>AuthzPlug: 3. match role + permission
+    alt authorized
+        AuthzPlug->>Controller: 4. proceed
+    else denied
+        AuthzPlug-->>SDK: 403 Forbidden
+    end
+
+    Controller->>DuckDB: scoped query (no auth)
+    DuckDB-->>Controller: results
+    Controller-->>SDK: 200 OK
+  </div>
+</div>
 
 ```
 ┌──────────┐     ┌─────────┐     ┌──────────┐
@@ -359,6 +507,8 @@ committed in `config/{env}.yml`). ⚠ Verify the exact token-endpoint
 authentication scheme against current WorkOS SSO docs at build time.
 
 ### Group → role mapping
+
+<div class="info info-blue">Multiple groups? Highest role wins: admin > editor > viewer. Mapping is configurable per provider in <code>config/runtime.exs</code>.</div>
 
 ```elixir
 # config/runtime.exs
@@ -805,3 +955,91 @@ end
 | D4 | Google doesn't return groups in userinfo | Admin SDK call at login, or Oban background sync | Admin SDK: real-time but adds latency. Sync: faster login but eventual consistency |
 | D5 | No visibility into token usage | Add `last_used_at`, updated on each validation | Audit trail, stale cleanup, security monitoring |
 | D6 | Concurrent OAuth logins race on user insert | `Repo.insert(on_conflict: :nothing)` + unique index on `email` | Race-safe, no duplicate rows |
+
+## Security notes
+
+<div class="spec-rows">
+  <div class="spec-row"><span class="spec-key">Token secrecy</span><span class="spec-val">Hash stored</span><span>Key hash in DB; prefix only for identification</span></div>
+  <div class="spec-row"><span class="spec-key">Token revocation</span><span class="spec-val">Delete row</span><span>Next request fails immediately</span></div>
+  <div class="spec-row"><span class="spec-key">Session security</span><span class="spec-val">Secure cookie</span><span>SameSite=Strict, server-side session</span></div>
+  <div class="spec-row"><span class="spec-key">PKCE</span><span class="spec-val">Assent built-in</span><span>Prevents OAuth2 code interception</span></div>
+  <div class="spec-row"><span class="spec-key">No token in logs</span><span class="spec-val">Plug strips</span><span>Authorization header removed before logging</span></div>
+  <div class="spec-row"><span class="spec-key">Audit trail</span><span class="spec-val">Per request</span><span>user_id + token_id + auth_method logged</span></div>
+  <div class="spec-row"><span class="spec-key">Rate limiting</span><span class="spec-val">Per token</span><span>PlugAttack or Oban-based</span></div>
+  <div class="spec-row"><span class="spec-key">DuckDB isolation</span><span class="spec-val">No auth</span><span>DuckDB receives only pre-authorized, table-scoped requests</span></div>
+</div>
+
+## Decision log
+
+<table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <thead>
+      <tr style="border-bottom:2px solid #e2e8f0;">
+        <th style="text-align:left;padding:8px;color:#64748b;width:30px;">#</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Issue</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Decision</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Why</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#ef4444;">D1</td>
+        <td style="padding:8px;"><code>hash_pwd_salt</code> generates new salt each call</td>
+        <td style="padding:8px;">Prefix lookup → <code>Bcrypt.verify_pass</code></td>
+        <td style="padding:8px;color:#64748b;">Prefix narrows to 1 row; verify is constant-time</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#f59e0b;">D2</td>
+        <td style="padding:8px;"><code>expires_at</code> not checked</td>
+        <td style="padding:8px;">Check after bcrypt; reject if past</td>
+        <td style="padding:8px;color:#64748b;">Tokens revocable by time</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#3b82f6;">D3</td>
+        <td style="padding:8px;">WorkOS OAuth2 vs OIDC</td>
+        <td style="padding:8px;">Keep <code>Assent.Strategy.OAuth2</code></td>
+        <td style="padding:8px;color:#64748b;">Simpler, no OIDC discovery needed</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#f59e0b;">D4</td>
+        <td style="padding:8px;">Google doesn't return groups in userinfo</td>
+        <td style="padding:8px;">Admin SDK at login, or Oban sync</td>
+        <td style="padding:8px;color:#64748b;">Real-time vs eventual consistency tradeoff</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#22c55e;">D5</td>
+        <td style="padding:8px;">No token usage visibility</td>
+        <td style="padding:8px;">Add <code>last_used_at</code>, update on validation</td>
+        <td style="padding:8px;color:#64748b;">Audit trail, cleanup, security monitoring</td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:600;color:#ef4444;">D6</td>
+        <td style="padding:8px;">Concurrent OAuth logins race on insert</td>
+        <td style="padding:8px;"><code>on_conflict: :nothing</code> + unique index</td>
+        <td style="padding:8px;color:#64748b;">Race-safe, no duplicates</td>
+      </tr>
+    </tbody>
+  </table>
+
+## Sources & further reading
+
+<div class="related">
+  <span class="related-label">References</span>
+  <div class="related-grid">
+    <a href="https://hexdocs.pm/assent" class="related-link" target="_blank">
+      <span class="name">Assent Docs</span>
+      <span class="desc">Multi-provider OAuth2/OIDC library for Elixir</span>
+    </a>
+    <a href="https://workos.com/docs/sso" class="related-link" target="_blank">
+      <span class="name">WorkOS SSO</span>
+      <span class="desc">SAML/OIDC middleware for enterprise SSO</span>
+    </a>
+    <a href="https://openid.net/specs/openid-connect-core-1_0.html" class="related-link" target="_blank">
+      <span class="name">OIDC Core 1.0</span>
+      <span class="desc">OpenID Connect specification</span>
+    </a>
+    <a href="https://github.com/TRANTANKHOA/phoenix-lake/blob/main/architecture/AUTH_MODULE.md" class="related-link" target="_blank">
+      <span class="name">Full Design Doc</span>
+      <span class="desc">AUTH_MODULE.md — schemas, plugs, migrations, code</span>
+    </a>
+  </div>
+</div>

@@ -89,6 +89,13 @@ PAGES = [
         "subtitle": "Compute engine — query execution, data ingestion, dbt transformation, Parquet management.",
         "active": "duckdb-service.html",
     },
+    {
+        "source": "architecture/AUTH_MODULE.md",
+        "out": "docs/auth.html",
+        "title": "Auth Module — Phoenix Lake",
+        "subtitle": "Two authentication paths, one authorization model. All auth logic lives in the control plane — DuckDB never sees unauthenticated work.",
+        "active": "auth.html",
+    },
 ]
 
 # Shared-runtime principle (user directive 2026-12-19): EVERY docs page flows
@@ -97,7 +104,6 @@ PAGES = [
 # facts/diagrams INTO the md, keep md-only sections), then move the entry
 # into PAGES and git rm the hand page. This list is the remaining queue.
 PENDING = [
-    {"out": "docs/auth.html", "source": "architecture/AUTH_MODULE.md"},
     # bespoke-content pages: migrate with md+raw-HTML sources of their own
     {"out": "docs/deployment.html", "source": None},
     {"out": "docs/glossary.html", "source": None},
@@ -363,6 +369,7 @@ PAGE = """<!DOCTYPE html>
 <title>__TITLE__</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦆</text></svg>">
 <link rel="stylesheet" href="styles.css">
+__MERMAID_HEAD__
 </head>
 <body>
 
@@ -377,6 +384,7 @@ __CONTENT__
 <footer class="site-footer">
   <p>Design spec: <a href="__SOURCE_URL__">__SOURCE_NAME__</a> · full set: <a href="__GITHUB__/tree/main/architecture/ducklake-control-plane">architecture/ducklake-control-plane/</a> · Phoenix Lake</p>
 </footer>
+__MERMAID_TAIL__
 <script>document.querySelectorAll("a[href^=\\"http\\"]").forEach(a=>a.target="_blank")</script>
 <script>
 function toggleTheme() {
@@ -399,9 +407,15 @@ function toggleTheme() {
 """
 
 
+MERMAID_HEAD = ('<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>'
+                "<!-- loaded only for pages whose content uses mermaid blocks -->")
+MERMAID_TAIL = """<script>mermaid.initialize({ startOnLoad: true, theme: 'default', themeVariables: { primaryColor: '#ede9fe', primaryTextColor: '#1e1b4b', primaryBorderColor: '#7c3aed', lineColor: '#64748b', secondaryColor: '#dbeafe', tertiaryColor: '#f0fdf4', noteBkgColor: '#fef3c7', noteTextColor: '#92400e', noteBorderColor: '#f59e0b' } });</script>"""
+
+
 def render_page(page: dict) -> str:
     src = ROOT / page["source"]
     content = md_to_html(src.read_text())
+    has_mermaid = 'class="mermaid"' in content
     subtitle = f'<p class="subtitle">{page["subtitle"]}</p>\n' if page.get("subtitle") else ""
     nav = NAV
     active = page.get("active")
@@ -409,7 +423,9 @@ def render_page(page: dict) -> str:
         nav = nav.replace(f'<a href="{active}"', f'<a class="active" href="{active}"', 1)
     name = src.name
     html = (
-        PAGE.replace("__TITLE__", page["title"])
+        PAGE.replace("__MERMAID_HEAD__", MERMAID_HEAD if has_mermaid else "")
+        .replace("__MERMAID_TAIL__", MERMAID_TAIL if has_mermaid else "")
+        .replace("__TITLE__", page["title"])
         .replace("__NAV__", nav)
         .replace("__H1__", page["title"].split(" — ")[0])
         .replace("__SUBTITLE__", subtitle)
