@@ -818,6 +818,27 @@ class TestMCP:
         assert terminal["status"] == "succeed"
         assert terminal["rows"][0][0] == 215996400000000
 
+    def test_unknown_method_answered_inline_not_202(self):
+        # id: API-068
+        # SPEC-063: unknown request methods (e.g. ZCode's 2026-07-28
+        # server/discover negotiation probe) must get a synchronous
+        # -32601 on the POST, not hermes' 202-then-stream which no
+        # inline-JSON client ever receives
+        status, body = mcp_request({"jsonrpc": "2.0", "id": "probe-1",
+                                    "method": "server/discover", "params": {}})
+        assert status == 200
+        assert body["id"] == "probe-1"
+        assert body["error"]["code"] == -32601
+
+    def test_known_method_still_reaches_hermes(self):
+        # id: API-069
+        # SPEC-063 companion: the guard must not shadow real methods —
+        # ping is known and reaches hermes even without a session
+        status, body = mcp_request({"jsonrpc": "2.0", "id": 7,
+                                    "method": "ping"})
+        assert status == 200
+        assert "error" not in body or body["error"]["code"] != -32601
+
 
 class TestQueryGuard:
     """SPEC-060..062 — the REST query surface is read-only and database-scoped."""
