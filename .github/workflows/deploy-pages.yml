@@ -37,6 +37,12 @@ jobs:
             --home index.html \
             --source https://github.com/TRANTANKHOA/phoenix-lake/blob/main/specs/spec.yml
 
+      # Single-sourced chapter pages (architecture/ md is canonical; the
+      # manifest in render_docs.py lists which docs/ pages are generated
+      # and therefore gitignored — the renderer warns if a target is not).
+      - name: Render generated docs pages
+        run: python3 scripts/render_docs.py render
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

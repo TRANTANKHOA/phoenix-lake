@@ -53,9 +53,9 @@ render() {
 
 if [ "$#" -eq 0 ]; then
   shopt -s nullglob
-  # docs/spec.html is a deploy-time artifact (CI renders it just before the
-  # Pages upload) and can go stale locally — always preview the committed,
-  # Spec-Gate-fresh specs/spec.html instead.
+  # generated pages are deploy-time artifacts (render_docs.py / spec renderer)
+  # — refresh them first so previews match what CI would publish
+  python3 "$REPO_ROOT/scripts/render_docs.py" render >/dev/null 2>&1 || true
   files=()
   for f in "$REPO_ROOT"/docs/*.html; do
     [ "$(basename "$f")" = "spec.html" ] && continue

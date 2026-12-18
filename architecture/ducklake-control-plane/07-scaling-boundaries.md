@@ -1,9 +1,123 @@
+<!-- Single-sourced: this file generates docs/scaling.html via scripts/render_docs.py.
+     Raw HTML blocks below are the hand page's diagram/cards, ported 2026-12-19
+     during two-way reconciliation (HTML-only facts merged in; they pass through
+     the renderer verbatim). Edit HERE, never in docs/. -->
 # 07 — Scaling boundaries
 
 This design is a deliberate bet that one machine is enough for the data plane.
 That bet is correct far more often than people assume, but it has real edges.
 Knowing where they are is the difference between "elegantly simple" and "painted
 into a corner".
+
+<div class="diagram">
+  <p class="diagram-title">Scaling model — reads auto-scale, writes are serialized</p>
+  <svg viewBox="0 0 800 280" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrowScale" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+      </marker>
+    </defs>
+    
+    <!-- Read path (auto-scale) -->
+    <rect x="20" y="20" width="760" height="120" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1"/>
+    <text x="30" y="40" font-size="11" fill="#166534" font-weight="600">READS — Auto-scale (HPA/ECS)</text>
+    
+    <!-- Load Balancer -->
+    <rect x="40" y="55" width="100" height="50" rx="6" fill="#166534"/>
+    <text x="90" y="76" font-size="10" fill="white" font-weight="500" text-anchor="middle">Load Balancer</text>
+    <text x="90" y="92" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">CPU > 70% → scale up</text>
+    
+    <!-- DuckDB containers -->
+    <rect x="180" y="55" width="80" height="50" rx="6" fill="#1d4ed8"/>
+    <text x="220" y="76" font-size="9" fill="white" font-weight="500" text-anchor="middle">DuckDB 1</text>
+    <text x="220" y="90" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">read-only</text>
+    
+    <rect x="280" y="55" width="80" height="50" rx="6" fill="#1d4ed8"/>
+    <text x="320" y="76" font-size="9" fill="white" font-weight="500" text-anchor="middle">DuckDB 2</text>
+    <text x="320" y="90" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">read-only</text>
+    
+    <rect x="380" y="55" width="80" height="50" rx="6" fill="#1d4ed8"/>
+    <text x="420" y="76" font-size="9" fill="white" font-weight="500" text-anchor="middle">DuckDB 3</text>
+    <text x="420" y="90" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">read-only</text>
+    
+    <!-- Arrows from LB to containers -->
+    <line x1="140" y1="80" x2="180" y2="80" stroke="#64748b" stroke-width="1" marker-end="url(#arrowScale)"/>
+    <line x1="140" y1="80" x2="280" y2="80" stroke="#64748b" stroke-width="1" marker-end="url(#arrowScale)"/>
+    <line x1="140" y1="80" x2="380" y2="80" stroke="#64748b" stroke-width="1" marker-end="url(#arrowScale)"/>
+    
+    <!-- Scale indicator -->
+    <text x="520" y="70" font-size="9" fill="#166534" font-weight="500">Scale rules:</text>
+    <text x="520" y="85" font-size="9" fill="#475569">CPU > 70% → add</text>
+    <text x="520" y="100" font-size="9" fill="#475569">CPU < 30% → remove</text>
+    <text x="520" y="115" font-size="9" fill="#475569">P95 > SLA → add</text>
+    
+    <!-- Write path (manual) -->
+    <rect x="20" y="155" width="760" height="110" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-width="1"/>
+    <text x="30" y="175" font-size="11" fill="#b91c1c" font-weight="600">WRITES — Serialized via Oban (one writer per table)</text>
+    
+    <!-- Oban -->
+    <rect x="40" y="190" width="100" height="50" rx="6" fill="#be185d"/>
+    <text x="90" y="211" font-size="10" fill="white" font-weight="500" text-anchor="middle">Oban Queue</text>
+    <text x="90" y="227" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">1 writer/table</text>
+    
+    <!-- Arrow -->
+    <line x1="140" y1="215" x2="190" y2="215" stroke="#64748b" stroke-width="1" marker-end="url(#arrowScale)"/>
+    
+    <!-- Single DuckDB -->
+    <rect x="190" y="190" width="100" height="50" rx="6" fill="#1d4ed8"/>
+    <text x="240" y="211" font-size="10" fill="white" font-weight="500" text-anchor="middle">DuckDB</text>
+    <text x="240" y="227" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">write path</text>
+    
+    <!-- Arrow -->
+    <line x1="290" y1="215" x2="340" y2="215" stroke="#64748b" stroke-width="1" marker-end="url(#arrowScale)"/>
+    
+    <!-- Postgres -->
+    <rect x="340" y="190" width="100" height="50" rx="6" fill="#be185d"/>
+    <text x="390" y="211" font-size="10" fill="white" font-weight="500" text-anchor="middle">Postgres</text>
+    <text x="390" y="227" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">atomic commit</text>
+    
+    <!-- Arrow -->
+    <line x1="440" y1="215" x2="490" y2="215" stroke="#64748b" stroke-width="1" marker-end="url(#arrowScale)"/>
+    
+    <!-- S3 -->
+    <rect x="490" y="190" width="80" height="50" rx="6" fill="#065f46"/>
+    <text x="530" y="211" font-size="10" fill="white" font-weight="500" text-anchor="middle">S3</text>
+    <text x="530" y="227" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">Parquet</text>
+    
+    <!-- Scale note -->
+    <text x="620" y="205" font-size="9" fill="#b91c1c" font-weight="500">Bottleneck:</text>
+    <text x="620" y="220" font-size="9" fill="#475569">Oban serialization</text>
+    <text x="620" y="235" font-size="9" fill="#475569">Add containers ≠ faster</text>
+  </svg>
+</div>
+
+<div class="split-grid">
+  <div class="split-card">
+    <div class="head">Reads — auto-scale</div>
+    <div class="body">
+      <p>DuckDB containers are stateless for reads. Add/remove based on load:</p>
+      <ul style="font-size:12px;color:#475569;margin:8px 0;padding-left:16px;">
+        <li>CPU > 70% → add container</li>
+        <li>CPU < 30% → remove container</li>
+        <li>P95 latency > SLA → add container</li>
+        <li>Queue depth > threshold → add container</li>
+      </ul>
+      <p style="font-size:11px;color:#64748b;">Kubernetes HPA or ECS target tracking. Default 1; scales 1→10 (set min 2 for HA). Interactive-query P95 target: &lt; 5s.</p>
+    </div>
+  </div>
+  <div class="split-card">
+    <div class="head">Writes — manual scale</div>
+    <div class="body">
+      <p>Writes serialized by Oban (one writer per table). Adding containers doesn't help. Scale by:</p>
+      <ul style="font-size:12px;color:#475569;margin:8px 0;padding-left:16px;">
+        <li>Increasing Oban queue limits</li>
+        <li>Optimizing write operations</li>
+        <li>Splitting large tables</li>
+      </ul>
+      <p style="font-size:11px;color:#64748b;">Bottleneck is Oban serialization, not DuckDB capacity.</p>
+    </div>
+  </div>
+</div>
 
 ## The single real limit: query intermediate size
 
