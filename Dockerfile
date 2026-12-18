@@ -18,9 +18,10 @@ COPY app/priv ./priv
 COPY app/scripts ./scripts
 
 # refresh the vendored LiveView client JS into priv/static (no node
-# here). MUST run before MIX_ENV=prod: mix run evaluates runtime.exs,
-# whose prod branch raises without DATABASE_URL
-RUN mix assets.vendor
+# here). Run via plain elixir — mix would demand dev-only deps
+# (phoenix_live_reload) or, under MIX_ENV=prod, DATABASE_URL via
+# runtime.exs; the script is pure stdlib File.cp!
+RUN elixir scripts/vendor_assets.exs
 
 ENV MIX_ENV=prod
 RUN mix release
