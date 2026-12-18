@@ -17,10 +17,12 @@ COPY app/priv ./priv
 # scripts/vendor_assets.exs runs at the assets.vendor step below
 COPY app/scripts ./scripts
 
-ENV MIX_ENV=prod
-# refresh the vendored LiveView client JS into priv/static (no node here)
+# refresh the vendored LiveView client JS into priv/static (no node
+# here). MUST run before MIX_ENV=prod: mix run evaluates runtime.exs,
+# whose prod branch raises without DATABASE_URL
 RUN mix assets.vendor
 
+ENV MIX_ENV=prod
 RUN mix release
 
 # Stage 2: Runtime — Phoenix + stateless Oban workers. No DuckDB binary
