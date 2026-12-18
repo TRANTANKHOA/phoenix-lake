@@ -22,12 +22,13 @@ defmodule PhoenixLake.Jobs do
 
   # never select `result` here: stored async-query results can be millions
   # of rows; loading them all at once OOM-killed the app in-container
-  @list_fields [:id, :kind, :status, :queue, :table_name, :error, :created_at, :updated_at]
+  @list_fields [:id, :kind, :status, :queue, :table_name, :database, :error, :created_at, :updated_at]
 
   def list(opts \\ []) do
     from(j in Job, order_by: [desc: j.updated_at], select: map(j, ^@list_fields))
     |> filter_status(opts[:status])
     |> filter_queue(opts[:queue])
+    |> filter_databases(opts[:databases])
     |> Repo.all()
   end
 
@@ -43,11 +44,40 @@ defmodule PhoenixLake.Jobs do
     |> Repo.all()
   end
 
+  # zombie reaper (PhoenixLake.JobSweeper): non-terminal rows whose
+  # updated_at is older than `minutes` — the worker died or the service
+  # restarted without finishing them
+  def sweep_stale(minutes) when is_integer(minutes) and minutes > 0 do
+    cutoff = DateTime.add(DateTime.utc_now(), -minutes * 60, :second)
+
+    from(j in Job,
+      where: j.status in ["queued", "running", "retrying", "cancelling"],
+      where: j.updated_at < ^cutoff,
+      select: j.id
+    )
+    |> Repo.all()
+    |> Enum.map(fn id ->
+      case Repo.get(Job, id) do
+        nil -> nil
+        job -> {:ok, swept} = mark_failed(job, "stale: worker died or service restarted (sweeper)"); swept.id
+      end
+    end)
+    |> Enum.reject(&is_nil/1)
+  end
+
   defp filter_status(query, nil), do: query
   defp filter_status(query, status), do: where(query, [j], j.status == ^status)
 
   defp filter_queue(query, nil), do: query
   defp filter_queue(query, queue), do: where(query, [j], j.queue == ^queue)
+
+  # SPEC-062: the unified listing is scoped to databases the caller can
+  # read (:all = admin or wildcard grant; nil = unscoped internal use)
+  defp filter_databases(query, nil), do: query
+  defp filter_databases(query, :all), do: query
+
+  defp filter_databases(query, dbs) when is_list(dbs),
+    do: where(query, [j], j.database in ^dbs)
 
   # ---------------------------------------------------------------- creating
 

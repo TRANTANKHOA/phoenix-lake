@@ -117,6 +117,24 @@ defmodule PhoenixLake.Accounts do
     Repo.exists?(query)
   end
 
+  @doc """
+  Databases a user can read — `:all` for admins or wildcard grants, else
+  the granted names. Backs the SPEC-062 scoping of the unified job listing.
+  """
+  def readable_databases(%User{role: :admin}), do: :all
+
+  def readable_databases(%User{id: id}) do
+    rows =
+      Repo.all(
+        from g in Grant,
+          where: g.user_id == ^id and g.permission in [:read, :write, :admin],
+          select: g.database
+      )
+
+    databases = Enum.uniq(rows)
+    if "*" in databases, do: :all, else: databases
+  end
+
   # write implies read; admin implies everything
   defp permission_escalation(:read), do: [:read, :write]
   defp permission_escalation(:write), do: [:write]

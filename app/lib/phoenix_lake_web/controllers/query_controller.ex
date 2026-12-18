@@ -6,7 +6,7 @@ defmodule PhoenixLakeWeb.QueryController do
 
   use PhoenixLakeWeb, :controller
 
-  alias PhoenixLake.{Accounts, Catalog, DuckdbClient, Jobs, SqlGuard}
+  alias PhoenixLake.{Catalog, DuckdbClient, Jobs, SqlGuard}
 
   action_fallback PhoenixLakeWeb.FallbackController
   plug PhoenixLakeWeb.Plugs.Authorize, [database: :body, permission: :read] when action in [:create]
@@ -54,28 +54,20 @@ defmodule PhoenixLakeWeb.QueryController do
 
   def show(conn, %{"job_id" => id}) do
     with {:ok, job} <- Jobs.get(id),
-         :ok <- authorize_job(conn.assigns[:current_user], job, :read) do
+         :ok <- PhoenixLakeWeb.Plugs.Authorize.authorize_job(conn.assigns[:current_user], job, :read) do
       json(conn, data(job))
     end
   end
 
   def cancel(conn, %{"job_id" => id}) do
     with {:ok, job} <- Jobs.get(id),
-         :ok <- authorize_job(conn.assigns[:current_user], job, :write),
+         :ok <- PhoenixLakeWeb.Plugs.Authorize.authorize_job(conn.assigns[:current_user], job, :write),
          {:ok, job} <- Jobs.cancel(job) do
       json(conn, %{job_id: job.id, status: job.status})
     end
   end
 
   defp catalog_names, do: Enum.map(Catalog.list_databases(), & &1.name)
-
-  defp authorize_job(user, job, permission) do
-    if Accounts.granted?(user, permission, job.database || "landing", "*") do
-      :ok
-    else
-      {:error, {:forbidden, "Insufficient permissions"}}
-    end
-  end
 
   defp forbidden(conn, message) do
     conn

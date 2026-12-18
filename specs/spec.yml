@@ -1085,5 +1085,6 @@ specs:
       - Responds 403 with error code forbidden
       - A principal granted on the job's database still reaches the job
       - Cancellation requires write on the job's database
+      - The unified listing shows only jobs in databases the caller can read
     tests:
       - tests/test_api.py#API-067

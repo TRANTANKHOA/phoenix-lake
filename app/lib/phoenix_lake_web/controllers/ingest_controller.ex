@@ -9,10 +9,11 @@ defmodule PhoenixLakeWeb.IngestController do
 
   alias PhoenixLake.Jobs
   alias PhoenixLake.S3
+  alias PhoenixLakeWeb.Plugs.Authorize
 
   action_fallback PhoenixLakeWeb.FallbackController
   plug PhoenixLakeWeb.Plugs.Authorize, [database: {:static, "landing"}, table: :body, permission: :write] when action in [:create]
-  plug PhoenixLakeWeb.Plugs.Authorize, [database: :path, permission: :read] when action in [:show, :cancel]
+  # show/cancel authorize in-action against the job's own database (SPEC-062)
 
   def create(conn, %{"file" => %Plug.Upload{path: path, filename: filename}} = params) do
     table = params["table"]
@@ -41,13 +42,15 @@ defmodule PhoenixLakeWeb.IngestController do
   def create(_conn, _params), do: {:error, :bad_request}
 
   def show(conn, %{"job_id" => id}) do
-    with {:ok, job} <- Jobs.get(id) do
+    with {:ok, job} <- Jobs.get(id),
+         :ok <- Authorize.authorize_job(conn.assigns[:current_user], job, :read) do
       json(conn, data(job))
     end
   end
 
   def cancel(conn, %{"job_id" => id}) do
     with {:ok, job} <- Jobs.get(id),
+         :ok <- Authorize.authorize_job(conn.assigns[:current_user], job, :write),
          {:ok, job} <- Jobs.cancel(job) do
       json(conn, %{job_id: job.id, status: job.status})
     end

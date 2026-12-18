@@ -31,6 +31,19 @@ defmodule PhoenixLakeWeb.Plugs.Authorize do
     end
   end
 
+  @doc """
+  Job-surface authorization (SPEC-062): show needs read, cancel/retry need
+  write — on the job's OWN database, since neither path params nor body
+  carry one at fetch time.
+  """
+  def authorize_job(user, job, permission) do
+    if PhoenixLake.Accounts.granted?(user, permission, job.database || "landing", "*") do
+      :ok
+    else
+      {:error, {:forbidden, "Insufficient permissions"}}
+    end
+  end
+
   # body_params is %Plug.Conn.Unfetched{} when no parser matched the
   # content type — treat as absent rather than raising
   defp body_param(conn, key) do

@@ -6,15 +6,21 @@ defmodule PhoenixLakeWeb.JobController do
 
   use PhoenixLakeWeb, :controller
 
-  alias PhoenixLake.Jobs
+  alias PhoenixLake.{Accounts, Jobs}
+  alias PhoenixLakeWeb.Plugs.Authorize
 
   action_fallback PhoenixLakeWeb.FallbackController
 
   def index(conn, params) do
-    opts = [
-      status: params["status"],
-      queue: params["queue"]
-    ]
+    # SPEC-062: the unified listing only shows jobs in databases the
+    # caller can read
+    scope =
+      case Accounts.readable_databases(conn.assigns[:current_user]) do
+        :all -> []
+        dbs -> [databases: dbs]
+      end
+
+    opts = [status: params["status"], queue: params["queue"]] ++ scope
 
     # listing embeds no results — async query results can be millions of
     # rows; GET /v1/job/:id carries them
@@ -22,13 +28,15 @@ defmodule PhoenixLakeWeb.JobController do
   end
 
   def show(conn, %{"id" => id}) do
-    with {:ok, job} <- Jobs.get(id) do
+    with {:ok, job} <- Jobs.get(id),
+         :ok <- Authorize.authorize_job(conn.assigns[:current_user], job, :read) do
       json(conn, data(job))
     end
   end
 
   def cancel(conn, %{"id" => id}) do
     with {:ok, job} <- Jobs.get(id),
+         :ok <- Authorize.authorize_job(conn.assigns[:current_user], job, :write),
          {:ok, job} <- Jobs.cancel(job) do
       json(conn, %{status: job.status})
     end
@@ -36,6 +44,7 @@ defmodule PhoenixLakeWeb.JobController do
 
   def retry(conn, %{"id" => id}) do
     with {:ok, job} <- Jobs.get(id),
+         :ok <- Authorize.authorize_job(conn.assigns[:current_user], job, :write),
          {:ok, job} <- Jobs.retry(job) do
       json(conn, %{status: job.status})
     end
@@ -48,6 +57,7 @@ defmodule PhoenixLakeWeb.JobController do
       status: job.status,
       queue: job.queue,
       kind: job.kind,
+      database: job.database,
       created_at: job.created_at,
       updated_at: job.updated_at,
       error: Map.get(job, :error)

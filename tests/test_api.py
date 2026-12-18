@@ -867,9 +867,11 @@ class TestQueryGuard:
 
     def test_job_access_scoped_to_jobs_database(self):
         # id: API-067
+        # row-yielding and >1ms so the sync budget deterministically trips
+        # (sub-1024-row queries can legitimately finish inside 1ms)
         status, body = api("POST", "/query", json={
             "database": "reporting",
-            "sql": "SELECT count(*) AS n FROM range(10) AS t(i)",
+            "sql": "SELECT md5(i::TEXT) AS h FROM range(200000) AS t(i)",
             "timeout_ms": 1})
         assert status == 202
         jid = body["job_id"]
@@ -883,8 +885,17 @@ class TestQueryGuard:
             assert status == 403
 
             # a principal granted on the job's database still reaches it
+            # (the unified /job surface keys the id as "id", unlike the
+            # /query/:job_id alias)
             status, body = api("GET", f"/job/{jid}")
             assert status == 200
-            assert body["job_id"] == jid
+            assert body["id"] == jid
+
+            # the unified listing hides jobs outside readable databases
+            status, body = api("GET", "/job", auth=VIEWER_TOKEN)
+            assert status == 200
+            assert all(j.get("database") != "reporting" for j in body["jobs"])
+            status, body = api("GET", "/job")
+            assert any(j.get("database") == "reporting" for j in body["jobs"])
         finally:
             api("POST", f"/job/{jid}/cancel")
