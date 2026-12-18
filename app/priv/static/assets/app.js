@@ -3,9 +3,34 @@
 // exposes a top-level `var LiveView`, phoenix exposes `var Phoenix`).
 (function () {
   var csrf = document.querySelector("meta[name='csrf-token']");
+
+  // UX review P1: Cmd/Ctrl+Enter runs the query (SQL-tool convention);
+  // LiveView's phx-keydown payload carries no modifier flags, so the
+  // detection lives here and pushes the "run" event
+  var hooks = {
+    RunOnModEnter: {
+      mounted: function () {
+        var view = this;
+        this.el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            view.pushEvent("run", {});
+          }
+        });
+      },
+    },
+  };
+
   var socket = new LiveView.LiveSocket("/live", Phoenix.Socket, {
     params: csrf ? { _csrf_token: csrf.content } : {},
+    hooks: hooks,
   });
   socket.connect();
   window.liveSocket = socket;
+
+  // login page: autofocus the token field on EVERY render (the HTML
+  // autofocus attr only fires on the initial load, not after a failed
+  // login re-render — UX review P2)
+  const token = document.querySelector("input[name=token]");
+  if (token && !token.value) token.focus();
 })();

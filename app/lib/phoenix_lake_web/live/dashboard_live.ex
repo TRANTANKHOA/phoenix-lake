@@ -35,8 +35,8 @@ defmodule PhoenixLakeWeb.DashboardLive do
         <div class="stat-label">queries run</div>
       </div>
       <div class="card stat-card">
-        <div class="stat-value"><%= format_bytes(@stats.storage) %></div>
-        <div class="stat-label">storage</div>
+        <div class="stat-value"><%= length(@active_jobs) %></div>
+        <div class="stat-label">active jobs</div>
       </div>
     </div>
 
@@ -110,8 +110,7 @@ defmodule PhoenixLakeWeb.DashboardLive do
     stats = %{
       databases: length(databases),
       tables: length(tables),
-      queries: count_queries(),
-      storage: Enum.sum(for t <- tables, do: t.size_bytes || 0)
+      queries: count_queries()
     }
 
     assign(socket,
@@ -142,15 +141,6 @@ defmodule PhoenixLakeWeb.DashboardLive do
     alias PhoenixLake.Schemas.Job
 
     Repo.one(from(j in Job, where: j.kind == "query", select: count(j.id))) || 0
-  end
-
-  defp format_bytes(bytes) when is_integer(bytes) do
-    cond do
-      bytes >= 1_000_000_000 -> "#{Float.round(bytes / 1_000_000_000, 1)} GB"
-      bytes >= 1_000_000 -> "#{Float.round(bytes / 1_000_000, 1)} MB"
-      bytes >= 1_000 -> "#{div(bytes, 1_000)} KB"
-      true -> "#{bytes} B"
-    end
   end
 
   defp short_id(id), do: String.replace_prefix(id, "job_", "…") |> String.slice(-8, 8)

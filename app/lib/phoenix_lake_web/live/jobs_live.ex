@@ -23,6 +23,7 @@ defmodule PhoenixLakeWeb.JobsLive do
        status: "all",
        queue: "all",
        expanded: nil,
+       ack: nil,
        jobs: list("all", "all")
      )}
   end
@@ -47,6 +48,10 @@ defmodule PhoenixLakeWeb.JobsLive do
         </select>
       </label>
     </div>
+
+    <%= if @ack do %>
+      <div class="banner banner-info"><%= @ack %></div>
+    <% end %>
 
     <div class="card">
       <table>
@@ -113,9 +118,10 @@ defmodule PhoenixLakeWeb.JobsLive do
     with {:ok, job} <- Jobs.get(id),
          :ok <- authorize(socket.assigns.current_user, job),
          {:ok, _} <- Jobs.cancel(job) do
-      {:noreply, refresh(socket)}
+      {:noreply, refresh(socket) |> assign(ack: "Cancelled #{short(id)}")}
     else
-      _ -> {:noreply, refresh(socket)}
+      {:error, :forbidden} -> {:noreply, refresh(socket) |> assign(ack: "Not allowed to cancel #{short(id)}")}
+      _ -> {:noreply, refresh(socket) |> assign(ack: "Could not cancel #{short(id)}")}
     end
   end
 
@@ -123,11 +129,15 @@ defmodule PhoenixLakeWeb.JobsLive do
     with {:ok, job} <- Jobs.get(id),
          :ok <- authorize(socket.assigns.current_user, job),
          {:ok, _} <- Jobs.retry(job) do
-      {:noreply, refresh(socket)}
+      {:noreply, refresh(socket) |> assign(ack: "Retrying #{short(id)}")}
     else
-      _ -> {:noreply, refresh(socket)}
+      {:error, :not_retryable} -> {:noreply, refresh(socket) |> assign(ack: "#{short(id)} is not retryable")}
+      {:error, :forbidden} -> {:noreply, refresh(socket) |> assign(ack: "Not allowed to retry #{short(id)}")}
+      _ -> {:noreply, refresh(socket) |> assign(ack: "Could not retry #{short(id)}")}
     end
   end
+
+  defp short(id), do: String.replace_prefix(id, "job_", "#")
 
   def handle_info(:refresh, socket), do: {:noreply, refresh(socket)}
 

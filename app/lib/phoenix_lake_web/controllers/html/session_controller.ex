@@ -13,11 +13,13 @@ defmodule PhoenixLakeWeb.SessionController do
 
   alias PhoenixLake.Accounts
 
-  def login(conn, _params) do
+  def login(conn, params) do
     if conn.assigns[:current_user] do
       redirect(conn, to: "/")
     else
-      render(conn, :login, error: nil, token: "")
+      # P3: a small peak-end nicety — acknowledge the logout
+      message = if params["logged_out"], do: "Signed out.", else: nil
+      render(conn, :login, error: message, token: "")
     end
   end
 
@@ -44,6 +46,6 @@ defmodule PhoenixLakeWeb.SessionController do
   def delete(conn, _params) do
     conn
     |> clear_session()
-    |> redirect(to: "/login")
+    |> redirect(to: "/login?logged_out=1")
   end
 end

@@ -13,6 +13,8 @@ defmodule PhoenixLake.Application do
       {Finch, name: PhoenixLake.FinchClient},
       # Oban config lives under `config :oban` (app root), not our app env
       {Oban, Application.get_all_env(:oban)},
+      # zombie-job reaper (UX review P1: 23h-old "running" rows)
+      PhoenixLake.JobSweeper,
       # MCP server (POST /v1/mcp) — Registry first, then the server
       # supervisor; HTTP flows through the Endpoint, no extra listener.
       # `start: true` is required in releases: hermes gates boot on

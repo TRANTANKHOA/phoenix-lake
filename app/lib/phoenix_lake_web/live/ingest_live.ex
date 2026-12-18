@@ -21,7 +21,8 @@ defmodule PhoenixLakeWeb.IngestLive do
     {:ok,
      assign(socket,
        can_write: PhoenixLake.Accounts.granted?(user, :write, "landing", "*"),
-       table: "",
+       # smart default: the last ingested table (UX review P2)
+       table: last_table(),
        job_id: nil,
        upload_status: nil,
        upload_error: nil,
@@ -113,6 +114,21 @@ defmodule PhoenixLakeWeb.IngestLive do
       end
 
     {:noreply, assign(socket, ingests: ingests, upload_status: upload_status)}
+  end
+
+  defp last_table do
+    import Ecto.Query
+    alias PhoenixLake.Repo
+    alias PhoenixLake.Schemas.Job
+
+    Repo.one(
+      from(j in Job,
+        where: j.kind == "ingest" and not is_nil(j.table_name),
+        order_by: [desc: j.updated_at],
+        limit: 1,
+        select: j.table_name
+      )
+    ) || ""
   end
 
   defp rows(%{status: "succeed"}), do: "—"

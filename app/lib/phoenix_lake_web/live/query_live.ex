@@ -26,6 +26,7 @@ defmodule PhoenixLakeWeb.QueryLive do
         job_id: nil,
         status: nil,
         recent: [],
+        local_history: [],
         row_cap: @row_cap
       )
 
@@ -67,15 +68,20 @@ defmodule PhoenixLakeWeb.QueryLive do
         </label>
         <button phx-click="run" phx-disable-with="Running…">▶ Run query</button>
         <%= if @job_id do %>
-          <span class="query-meta">async job <code><%= @job_id %></code>
+          <span class="query-meta">async job <a href={"/jobs##{@job_id}"}><code><%= @job_id %></code></a>
             <%= if @status do %><span class={"status-badge status-#{@status}"}><%= @status %></span><% end %>
+            <%= if @status in ["queued", "running", "retrying"] do %>
+              <button class="secondary" phx-click="cancel_job" phx-value-id={@job_id}>Cancel</button>
+            <% end %>
           </span>
         <% end %>
       </div>
 
       <form phx-change="sql" phx-submit="run">
         <textarea class="sql-editor" name="sql" phx-debounce="300"
-          placeholder="SELECT …"><%= @sql %></textarea>
+          data-phx-hook="RunOnModEnter"
+          placeholder="SELECT … FROM landing.your_table LIMIT 100"><%= @sql %></textarea>
+        <div class="query-meta">⌘/Ctrl+Enter runs · plain Enter is a newline</div>
       </form>
 
       <%= if @error do %>
@@ -105,12 +111,12 @@ defmodule PhoenixLakeWeb.QueryLive do
 
       <div class="card" style="margin-top: 16px">
         <h2>Recent queries</h2>
-        <%= if @recent == [] do %>
+        <%= if @recent == [] and @local_history == [] do %>
           <p style="color: var(--color-muted)">No history yet</p>
         <% else %>
           <table>
             <tr><th>Query</th><th>Database</th><th>Status</th></tr>
-            <%= for q <- @recent do %>
+            <%= for q <- merged_history(@recent, @local_history) do %>
               <tr>
                 <td style="max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   <code><%= q.sql %></code>
@@ -159,12 +165,29 @@ defmodule PhoenixLakeWeb.QueryLive do
             {:noreply, assign(socket, result: nil, error: nil, job_id: job.id, status: job.status)}
 
           {:error, {:read_only, message}} ->
-            {:noreply, assign(socket, error: "rejected by read-only guard: #{message}")}
+            {:noreply,
+             record_run(socket, sql, database, "failed")
+             |> assign(error: "rejected by read-only guard: #{message}")}
 
           {:error, reason} ->
-            {:noreply, assign(socket, error: to_string(reason))}
+            {:noreply,
+             record_run(socket, sql, database, "failed")
+             |> assign(error: to_string(reason))}
         end
     end
+  end
+
+  # session-local history: failed sync runs never create a job row, so the
+  # Jobs-based list alone lies by omission (UX review P2)
+  defp record_run(socket, sql, database, status) do
+    entry = %{sql: sql, database: database, status: status}
+    assign(socket, local_history: [entry | Enum.take(socket.assigns.local_history, 9)])
+  end
+
+  defp merged_history(recent, local) do
+    # merge by sql text; job-backed entries win (they carry real status)
+    jobs_map = Map.new(recent, &{&1.sql, &1})
+    (local ++ recent) |> Enum.uniq_by(& &1.sql) |> Enum.map(&Map.get(jobs_map, &1.sql, &1))
   end
 
   def handle_info(:poll, socket) do
@@ -191,12 +214,9 @@ defmodule PhoenixLakeWeb.QueryLive do
     end
   end
 
-  defp default_sql(database) do
-    """
-    -- pick a table from #{database} via the Datasets page, then:
-    SELECT * FROM #{database}.your_table LIMIT 100
-    """
-  end
+  # a default that RUNS: the first click must teach success, not a
+  # DuckDB error (UX review P1) — placeholder carries the FROM pattern
+  defp default_sql(_database), do: "SELECT 1 AS start_here" 
 
   defp granted_databases(socket) do
     user = socket.assigns.current_user

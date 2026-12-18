@@ -16,6 +16,13 @@
 }
 
 * { box-sizing: border-box; }
+
+/* UX review P1: keyboard focus must be visible everywhere */
+:focus-visible {
+  outline: 2px solid var(--color-phoenix);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 body {
   margin: 0;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -99,8 +106,10 @@ button.secondary, .btn.secondary { background: var(--color-surface);
   color: var(--color-text); border: 1px solid var(--color-border); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.banner { padding: 10px 14px; border-radius: var(--radius); margin-bottom: 12px; }
-.banner-error { background: #fee2e2; color: #b91c1c; }
+/* UX review P2: long engine errors must wrap, not blow layout */
+.banner { padding: 10px 14px; border-radius: var(--radius); margin-bottom: 12px;
+  overflow-wrap: anywhere; }
+.banner-error { background: #fee2e2; color: #b91c1c; max-height: 12em; overflow-y: auto; }
 .banner-info { background: #dbeafe; color: #1d4ed8; }
 
 /* ---------- login ---------- */
