@@ -20,8 +20,8 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("PyYAML required: pip install pyyaml")
 
-# (path, method) pairs behind PhoenixLakeWeb.Plugs.Authorize — 403 possible.
-# Job endpoints authenticate but carry no authorize plug (401 only).
+# (path, method) pairs that can 403 — most carry PhoenixLakeWeb.Plugs.Authorize;
+# job show/cancel authorize in-action against the job's own database.
 GRANT_GATED = {
     ("/databases", "get"), ("/databases", "post"),
     ("/databases/{database}", "get"), ("/databases/{database}", "put"),

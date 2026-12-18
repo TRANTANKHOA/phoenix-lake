@@ -1030,3 +1030,60 @@ specs:
       - The ingest result is returned verbatim without crashing the transport
     tests:
       - tests/test_api.py#API-063
+  - id: SPEC-060
+    title: Query is a read-only surface for every role
+    type: constraint
+    aspect: auth
+    attributes:
+      status: test-first
+      priority: p1
+    given: |
+      A principal is authenticated with any role (viewer, editor or admin)
+      and holds read on the target database
+    when: |
+      POST /v1/query carries a write statement such as CREATE TABLE, DROP
+      or DELETE for that database
+    then:
+      - Responds 403 with error code forbidden
+      - The statement is not executed and leaves no catalog change
+      - Applies to the sync path and to jobs enqueued after a sync overrun
+    tests:
+      - tests/test_api.py#API-064
+      - tests/test_api.py#API-065
+  - id: SPEC-061
+    title: Query rejects references outside the granted database
+    type: constraint
+    aspect: auth
+    attributes:
+      status: test-first
+      priority: p1
+    parent: SPEC-060
+    given: |
+      A principal holds read on landing only
+    when: |
+      POST /v1/query with database landing whose SQL contains a
+      word-bounded reference to another catalog such as reporting.some_table
+    then:
+      - Responds 403 with error code forbidden
+      - The message names the referenced database outside the granted one
+      - References to the granted database are unaffected
+    tests:
+      - tests/test_api.py#API-066
+  - id: SPEC-062
+    title: Job access is scoped to the job's database
+    type: constraint
+    aspect: jobs
+    attributes:
+      status: test-first
+      priority: p1
+    given: |
+      A query job exists for the reporting database, enqueued by an admin
+    when: |
+      A viewer whose grants cover landing only calls GET /v1/job/:id or
+      POST /v1/job/:id/cancel for that job
+    then:
+      - Responds 403 with error code forbidden
+      - A principal granted on the job's database still reaches the job
+      - Cancellation requires write on the job's database
+    tests:
+      - tests/test_api.py#API-067

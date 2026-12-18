@@ -1048,7 +1048,9 @@ components:
                     type: string
 
     Forbidden:
-      description: Authenticated but not granted this action (role/grant denial)
+      description: Authenticated but not granted this action — role/grant denial,
+        a write statement on the read-only /query surface, or SQL referencing a
+        database outside the granted one
       content:
         application/json:
           schema:

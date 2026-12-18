@@ -17,11 +17,37 @@ pub struct QueryResult {
     pub duration_ms: u64,
 }
 
+#[derive(Debug)]
+pub enum RunError {
+    Timeout,
+    Query(String),
+}
+
 /// Run `sql` on `conn`. Errors carry DuckDB's message so callers can tell
 /// user errors apart from interrupts.
 pub fn run(conn: &Connection, sql: &str) -> Result<QueryResult, String> {
+    run_deadline(conn, sql, None).map_err(|e| match e {
+        RunError::Timeout => "query timeout".to_string(),
+        RunError::Query(msg) => msg,
+    })
+}
+
+/// `run` with a deadline enforced INSIDE the row loop (checked every
+/// `DEADLINE_CHECK_EVERY` rows). The watchdog thread in post_query only
+/// fires after a sleep — under scheduler starvation a fast query could
+/// complete before its own 1ms budget expired (observed ~1/40 locally);
+/// checking on the executing thread makes the budget deterministic for
+/// row-yielding queries. Single-batch long ops (huge aggregations) remain
+/// covered by the watchdog's interrupt.
+const DEADLINE_CHECK_EVERY: usize = 1024;
+
+pub fn run_deadline(
+    conn: &Connection,
+    sql: &str,
+    deadline: Option<Instant>,
+) -> Result<QueryResult, RunError> {
     let started = Instant::now();
-    let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(sql).map_err(|e| RunError::Query(e.to_string()))?;
 
     // column_count reads from the prepared statement (pre-execution safe);
     // column_names needs the executed result, so it is read after iteration
@@ -29,14 +55,21 @@ pub fn run(conn: &Connection, sql: &str) -> Result<QueryResult, String> {
 
     let mut rows: Vec<Vec<Json>> = Vec::new();
     {
-        let mut stream = stmt.query([]).map_err(|e| e.to_string())?;
-        while let Some(row) = stream.next().map_err(|e| e.to_string())? {
+        let mut stream = stmt.query([]).map_err(|e| RunError::Query(e.to_string()))?;
+        while let Some(row) = stream.next().map_err(|e| RunError::Query(e.to_string()))? {
             let mut out = Vec::with_capacity(ncols);
             for i in 0..ncols {
-                let v: DbValue = row.get(i).map_err(|e| e.to_string())?;
+                let v: DbValue = row.get(i).map_err(|e| RunError::Query(e.to_string()))?;
                 out.push(to_json(&v));
             }
             rows.push(out);
+            if rows.len() % DEADLINE_CHECK_EVERY == 0 {
+                if let Some(deadline) = deadline {
+                    if Instant::now() >= deadline {
+                        return Err(RunError::Timeout);
+                    }
+                }
+            }
         }
     }
 

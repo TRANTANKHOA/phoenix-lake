@@ -817,3 +817,74 @@ class TestMCP:
         assert terminal is not None
         assert terminal["status"] == "succeed"
         assert terminal["rows"][0][0] == 215996400000000
+
+
+class TestQueryGuard:
+    """SPEC-060..062 — the REST query surface is read-only and database-scoped."""
+
+    def test_viewer_write_via_query_rejected(self):
+        # id: API-064
+        status, body = api("POST", "/query", auth=VIEWER_TOKEN, json={
+            "database": "landing",
+            "sql": "CREATE TABLE landing.guard_violation AS SELECT 42 AS x"})
+        assert status == 403
+        assert body["error"]["code"] == "forbidden"
+
+        # the statement must not have executed
+        status, body = api("POST", "/query", auth=VIEWER_TOKEN, json={
+            "database": "landing",
+            "sql": "SELECT count(*) FROM landing.guard_violation"})
+        assert status == 400
+        assert "guard_violation" in body["errors"]["detail"]
+
+    def test_admin_write_via_query_rejected(self):
+        # id: API-065
+        status, body = api("POST", "/query", json={
+            "database": "landing",
+            "sql": "CREATE TABLE landing.guard_admin AS SELECT 1 AS x"})
+        assert status == 403
+        assert body["error"]["code"] == "forbidden"
+
+        status, body = api("POST", "/query", json={
+            "database": "landing",
+            "sql": "SELECT count(*) FROM landing.guard_admin"})
+        assert status == 400
+
+    def test_query_cross_database_reference_rejected(self):
+        # id: API-066
+        status, body = api("POST", "/query", auth=VIEWER_TOKEN, json={
+            "database": "landing",
+            "sql": "SELECT count(*) AS n FROM reporting.pg_tables"})
+        assert status == 403
+        assert body["error"]["code"] == "forbidden"
+        assert "reporting" in body["error"]["message"]
+
+        # references to the granted database are unaffected
+        status, body = api("POST", "/query", auth=VIEWER_TOKEN, json={
+            "database": "landing",
+            "sql": "SELECT count(*) AS n FROM landing.test_ingest_table"})
+        assert status == 200
+
+    def test_job_access_scoped_to_jobs_database(self):
+        # id: API-067
+        status, body = api("POST", "/query", json={
+            "database": "reporting",
+            "sql": "SELECT count(*) AS n FROM range(10) AS t(i)",
+            "timeout_ms": 1})
+        assert status == 202
+        jid = body["job_id"]
+
+        try:
+            status, body = api("GET", f"/job/{jid}", auth=VIEWER_TOKEN)
+            assert status == 403
+            assert body["error"]["code"] == "forbidden"
+
+            status, _ = api("POST", f"/job/{jid}/cancel", auth=VIEWER_TOKEN)
+            assert status == 403
+
+            # a principal granted on the job's database still reaches it
+            status, body = api("GET", f"/job/{jid}")
+            assert status == 200
+            assert body["job_id"] == jid
+        finally:
+            api("POST", f"/job/{jid}/cancel")

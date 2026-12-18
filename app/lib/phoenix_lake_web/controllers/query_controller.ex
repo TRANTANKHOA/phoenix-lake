@@ -6,49 +6,81 @@ defmodule PhoenixLakeWeb.QueryController do
 
   use PhoenixLakeWeb, :controller
 
-  alias PhoenixLake.DuckdbClient
-  alias PhoenixLake.Jobs
+  alias PhoenixLake.{Accounts, Catalog, DuckdbClient, Jobs, SqlGuard}
 
   action_fallback PhoenixLakeWeb.FallbackController
   plug PhoenixLakeWeb.Plugs.Authorize, [database: :body, permission: :read] when action in [:create]
-  plug PhoenixLakeWeb.Plugs.Authorize, [database: :path, permission: :read] when action in [:show, :cancel]
+  # show/cancel authorize in-action against the job's OWN database (SPEC-062):
+  # a path-param resolver would silently default to "landing" and let any
+  # landing-reader reach jobs enqueued for other catalogs.
 
   @default_timeout_ms 30_000
 
   def create(conn, %{"sql" => sql} = params) when is_binary(sql) and sql != "" do
     timeout_ms = parse_timeout(params["timeout_ms"])
+    database = params["database"] || "landing"
 
-    case DuckdbClient.run_query(sql, timeout_ms, params["database"]) do
-      {:ok, result} ->
-        json(conn, result)
+    # SPEC-060: /v1/query is a read-only surface for every role — the
+    # duckdb-service rejects write statements (data plane is the trust
+    # boundary). SPEC-061: no references outside the granted catalog.
+    case SqlGuard.reject_cross_database(sql, database, catalog_names()) do
+      :ok ->
+        case DuckdbClient.run_query(sql, timeout_ms, database, read_only: true) do
+          {:ok, result} ->
+            json(conn, result)
 
-      {:error, :timeout} ->
-        with {:ok, job} <- Jobs.enqueue_query(sql, params["database"]) do
-          conn
-          |> put_status(:accepted)
-          |> json(%{job_id: job.id, status: job.status})
+          {:error, :timeout} ->
+            with {:ok, job} <- Jobs.enqueue_query(sql, database, read_only: true) do
+              conn
+              |> put_status(:accepted)
+              |> json(%{job_id: job.id, status: job.status})
+            end
+
+          {:error, {:read_only, message}} ->
+            forbidden(conn, message)
+
+          {:error, reason} ->
+            conn
+            |> put_status(:bad_request)
+            |> json(%{errors: %{detail: to_string(reason)}})
         end
 
-      {:error, reason} ->
-        conn
-        |> put_status(:bad_request)
-        |> json(%{errors: %{detail: to_string(reason)}})
+      {:error, message} ->
+        forbidden(conn, message)
     end
   end
 
   def create(_conn, _params), do: {:error, :bad_request}
 
   def show(conn, %{"job_id" => id}) do
-    with {:ok, job} <- Jobs.get(id) do
+    with {:ok, job} <- Jobs.get(id),
+         :ok <- authorize_job(conn.assigns[:current_user], job, :read) do
       json(conn, data(job))
     end
   end
 
   def cancel(conn, %{"job_id" => id}) do
     with {:ok, job} <- Jobs.get(id),
+         :ok <- authorize_job(conn.assigns[:current_user], job, :write),
          {:ok, job} <- Jobs.cancel(job) do
       json(conn, %{job_id: job.id, status: job.status})
     end
+  end
+
+  defp catalog_names, do: Enum.map(Catalog.list_databases(), & &1.name)
+
+  defp authorize_job(user, job, permission) do
+    if Accounts.granted?(user, permission, job.database || "landing", "*") do
+      :ok
+    else
+      {:error, {:forbidden, "Insufficient permissions"}}
+    end
+  end
+
+  defp forbidden(conn, message) do
+    conn
+    |> put_status(:forbidden)
+    |> json(%{error: %{code: "forbidden", message: message}})
   end
 
   defp parse_timeout(nil), do: @default_timeout_ms

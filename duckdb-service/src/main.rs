@@ -210,6 +210,11 @@ async fn post_query(State(st): State<AppState>, Json(body): Json<QueryBody>) -> 
         let gen = RUN_GEN.fetch_add(1, Ordering::SeqCst) + 1;
         let timed_out = Arc::new(AtomicBool::new(false));
 
+        // the deadline starts at execution (post-lock) and is enforced in
+        // the row loop by run_deadline; the watchdog thread below is the
+        // backstop for single-batch ops that never yield rows
+        let deadline = timeout_ms.map(|ms| std::time::Instant::now() + Duration::from_millis(ms));
+
         if let Some(ms) = timeout_ms {
             let interrupt = Arc::clone(&interrupt);
             let timed_out = Arc::clone(&timed_out);
@@ -225,7 +230,7 @@ async fn post_query(State(st): State<AppState>, Json(body): Json<QueryBody>) -> 
             });
         }
 
-        let out = query::run(&conn, &sql);
+        let out = query::run_deadline(&conn, &sql, deadline);
         RUN_GEN.fetch_add(1, Ordering::SeqCst); // retire this generation
         (out, Arc::clone(&timed_out))
     })
@@ -233,7 +238,10 @@ async fn post_query(State(st): State<AppState>, Json(body): Json<QueryBody>) -> 
 
     match result {
         Ok((Ok(query_result), _)) => (StatusCode::OK, Json(query_result)).into_response(),
-        Ok((Err(err), timed_out)) => {
+        Ok((Err(query::RunError::Timeout), _)) => {
+            (StatusCode::REQUEST_TIMEOUT, Json(json!({"error": "query timeout"}))).into_response()
+        }
+        Ok((Err(query::RunError::Query(err)), timed_out)) => {
             if timed_out.load(Ordering::SeqCst) {
                 (
                     StatusCode::REQUEST_TIMEOUT,
@@ -341,6 +349,9 @@ mod tests {
     #[test]
     fn multi_statements_are_rejected() {
         assert!(read_only_violation("SELECT 1; DROP TABLE t").is_some());
-        assert!(read_only_violation("SELECT 1;; SELECT 2").is_none());
+        // two statements separated by an empty one are still multi-statement
+        assert!(read_only_violation("SELECT 1;; SELECT 2").is_some());
+        // trailing semicolons (even doubled) collapse to a single statement
+        assert!(read_only_violation("SELECT 1;;").is_none());
     }
 }

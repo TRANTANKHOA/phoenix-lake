@@ -2,7 +2,7 @@ defmodule PhoenixLakeWeb.FallbackController do
   @moduledoc """
   Translates context results into API responses:
   {:error, :not_found} -> 404, {:error, :bad_request} -> 400,
-  invalid %Ecto.Changeset{} -> 400.
+  {:error, {:forbidden, msg}} -> 403, invalid %Ecto.Changeset{} -> 400.
   """
 
   use PhoenixLakeWeb, :controller
@@ -11,6 +11,12 @@ defmodule PhoenixLakeWeb.FallbackController do
     conn
     |> put_status(:not_found)
     |> json(%{errors: %{detail: "Not Found"}})
+  end
+
+  def call(conn, {:error, {:forbidden, message}}) do
+    conn
+    |> put_status(:forbidden)
+    |> json(%{error: %{code: "forbidden", message: message}})
   end
 
   def call(conn, {:error, :bad_request}) do
