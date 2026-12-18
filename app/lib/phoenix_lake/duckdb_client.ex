@@ -7,7 +7,20 @@ defmodule PhoenixLake.DuckdbClient do
 
   alias PhoenixLake.FinchClient
 
-  def run_query(sql, timeout_ms, database, opts \\ []) do
+  # A sync budget below one HTTP round-trip can never complete in time —
+  # report it as a timeout so callers flip straight to the async registry
+  # (SPEC-022 in the deterministic limit; keeps tiny timeout_ms values
+  # from racing the service's statement timer on fast hardware, which
+  # flaked CI 202-vs-200).
+  @sync_floor_ms 50
+
+  def run_query(sql, timeout_ms, database, opts \\ [])
+
+  def run_query(_sql, timeout_ms, _database, _opts)
+      when is_integer(timeout_ms) and timeout_ms < @sync_floor_ms,
+      do: {:error, :timeout}
+
+  def run_query(sql, timeout_ms, database, opts) do
     body =
       Jason.encode!(%{
         sql: sql,

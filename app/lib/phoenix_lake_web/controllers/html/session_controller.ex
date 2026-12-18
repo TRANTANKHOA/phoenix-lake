@@ -15,7 +15,7 @@ defmodule PhoenixLakeWeb.SessionController do
 
   def login(conn, params) do
     if conn.assigns[:current_user] do
-      redirect(conn, to: "/")
+      redirect(conn, to: "/query")
     else
       # P3: a small peak-end nicety — acknowledge the logout
       message = if params["logged_out"], do: "Signed out.", else: nil
@@ -29,7 +29,9 @@ defmodule PhoenixLakeWeb.SessionController do
         conn
         |> put_session(:user_id, user.id)
         |> put_session(:token_id, token_row.id)
-        |> redirect(to: "/")
+        # UX review founder pass: land on the workbench, not the
+        # near-empty dashboard a first-time user would otherwise see
+        |> redirect(to: "/query")
 
       :error ->
         render(conn, :login,
