@@ -14,6 +14,8 @@ RUN mix deps.get --only prod && mix deps.compile
 COPY app/config ./config
 COPY app/lib ./lib
 COPY app/priv ./priv
+# scripts/vendor_assets.exs runs at the assets.vendor step below
+COPY app/scripts ./scripts
 
 ENV MIX_ENV=prod
 # refresh the vendored LiveView client JS into priv/static (no node here)
