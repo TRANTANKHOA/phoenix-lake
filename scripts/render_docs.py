@@ -68,6 +68,27 @@ PAGES = [
         "subtitle": "Users bring their own dbt models via Git-synced repos. The platform provides the execution environment; the user provides the SQL.",
         "active": "dbt.html",
     },
+    {
+        "source": "architecture/ducklake-control-plane/05-s3-storage.md",
+        "out": "docs/s3.html",
+        "title": "Storage — Phoenix Lake",
+        "subtitle": "Pluggable Parquet storage. S3, local disk, or Azure Blob — the adapter is swappable via config. Three enforced DuckLake catalogs plus a plain staging prefix.",
+        "active": "s3.html",
+    },
+    {
+        "source": "architecture/ducklake-control-plane/04-postgres-ducklake.md",
+        "out": "docs/postgres.html",
+        "title": "Postgres — Phoenix Lake",
+        "subtitle": "One Postgres instance serves two roles: app metadata and the DuckLake catalog. Keeping them together makes the write-then-publish invariant a single transaction.",
+        "active": "postgres.html",
+    },
+    {
+        "source": "architecture/ducklake-control-plane/03-duckdb-service.md",
+        "out": "docs/duckdb-service.html",
+        "title": "DuckDB Service — Phoenix Lake",
+        "subtitle": "Compute engine — query execution, data ingestion, dbt transformation, Parquet management.",
+        "active": "duckdb-service.html",
+    },
 ]
 
 # Shared-runtime principle (user directive 2026-12-19): EVERY docs page flows
@@ -76,9 +97,6 @@ PAGES = [
 # facts/diagrams INTO the md, keep md-only sections), then move the entry
 # into PAGES and git rm the hand page. This list is the remaining queue.
 PENDING = [
-    {"out": "docs/duckdb-service.html", "source": "architecture/ducklake-control-plane/03-duckdb-service.md"},
-    {"out": "docs/postgres.html", "source": "architecture/ducklake-control-plane/04-postgres-ducklake.md"},
-    {"out": "docs/s3.html", "source": "architecture/ducklake-control-plane/05-s3-storage.md"},
     {"out": "docs/auth.html", "source": "architecture/AUTH_MODULE.md"},
     # bespoke-content pages: migrate with md+raw-HTML sources of their own
     {"out": "docs/deployment.html", "source": None},

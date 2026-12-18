@@ -253,3 +253,6 @@ docs/architecture.html
 docs/data-flows.html
 docs/phoenix.html
 docs/dbt.html
+docs/s3.html
+docs/postgres.html
+docs/duckdb-service.html

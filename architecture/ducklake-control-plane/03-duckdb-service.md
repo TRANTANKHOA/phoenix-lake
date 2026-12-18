@@ -1,10 +1,147 @@
+<!-- Single-sourced: this file generates docs/duckdb-service.html via scripts/render_docs.py.
+     Raw HTML (9 diagrams incl. html-only ones, stat strip, spec-row groups, failure/env/
+     decisions tables, callouts, SQL+JSON snippets, reading list) ported from the hand page
+     2026-12-19 in original page order, grouped under the matching md sections.
+     Edit HERE, never in docs/. -->
 # 03 — DuckDB service
 
 The DuckDB service is the compute engine. It handles all CPU- and memory-heavy
 work: queries, ingestion, transformation, and maintenance. Phoenix is the
 control plane; Oban is the scheduler; DuckDB is where the work happens.
 
+
+<div class="stat-grid">
+  <div class="stat"><span class="num">1</span><span class="label">DuckDB process</span></div>
+  <div class="stat"><span class="num">2</span><span class="label">Paths (read/write)</span></div>
+  <div class="stat"><span class="num">0</span><span class="label">Auth in DuckDB</span></div>
+  <div class="stat"><span class="num">∞</span><span class="label">Concurrent readers</span></div>
+</div>
+
 ## Architecture
+
+<div class="diagram">
+  <p class="diagram-title">Read scale-out: stateless containers behind a load balancer (default is one container)</p>
+  <svg viewBox="0 0 800 340" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrowDown" markerWidth="8" markerHeight="6" refX="4" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#64748b"/>
+      </marker>
+      <marker id="arrowPink" markerWidth="8" markerHeight="6" refX="4" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#be185d"/>
+      </marker>
+      <marker id="arrowGreen" markerWidth="8" markerHeight="6" refX="4" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#065f46"/>
+      </marker>
+    </defs>
+
+    <!-- Load Balancer -->
+    <rect x="250" y="20" width="300" height="48" rx="8" fill="#64748b"/>
+    <text x="400" y="42" font-size="12" fill="white" text-anchor="middle" font-weight="600">Load Balancer</text>
+    <text x="400" y="56" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">HTTP · round-robin</text>
+
+    <!-- LB → DuckDB arrows -->
+    <line x1="330" y1="70" x2="160" y2="110" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowTopo)"/>
+    <line x1="400" y1="70" x2="400" y2="110" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowTopo)"/>
+    <line x1="470" y1="70" x2="640" y2="110" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowTopo)"/>
+
+    <!-- DuckDB containers -->
+    <rect x="60" y="110" width="200" height="75" rx="8" fill="#1d4ed8" stroke="#1e40af" stroke-width="2"/>
+    <text x="160" y="133" font-size="11" fill="white" text-anchor="middle" font-weight="600">DuckDB #1</text>
+    <text x="160" y="148" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">Axum + duckdb-rs</text>
+    <text x="160" y="163" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">8GB RAM · 4 CPU · stateless</text>
+    <text x="160" y="178" font-size="7" fill="rgba(255,255,255,0.5)" text-anchor="middle">HTTP</text>
+
+    <rect x="300" y="110" width="200" height="75" rx="8" fill="#1d4ed8" stroke="#1e40af" stroke-width="2"/>
+    <text x="400" y="133" font-size="11" fill="white" text-anchor="middle" font-weight="600">DuckDB #2</text>
+    <text x="400" y="148" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">Axum + duckdb-rs</text>
+    <text x="400" y="163" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">8GB RAM · 4 CPU · stateless</text>
+    <text x="400" y="178" font-size="7" fill="rgba(255,255,255,0.5)" text-anchor="middle">HTTP</text>
+
+    <rect x="540" y="110" width="200" height="75" rx="8" fill="#1d4ed8" stroke="#93c5fd" stroke-width="2" stroke-dasharray="5,3"/>
+    <text x="640" y="133" font-size="11" fill="white" text-anchor="middle" font-weight="600">DuckDB #N</text>
+    <text x="640" y="148" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">scale on demand</text>
+    <text x="640" y="163" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">independent · no shared state</text>
+    <text x="640" y="178" font-size="7" fill="rgba(255,255,255,0.5)" text-anchor="middle">HPA / ECS auto-scale</text>
+
+    <!-- Unified bus line -->
+    <line x1="60" y1="210" x2="740" y2="210" stroke="#94a3b8" stroke-width="2"/>
+    <circle cx="160" cy="210" r="4" fill="#94a3b8"/>
+    <circle cx="400" cy="210" r="4" fill="#94a3b8"/>
+    <circle cx="640" cy="210" r="4" fill="#94a3b8"/>
+
+    <!-- DuckDB → bus arrows -->
+    <line x1="160" y1="185" x2="160" y2="206" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowTopo)"/>
+    <line x1="400" y1="185" x2="400" y2="206" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowTopo)"/>
+    <line x1="640" y1="185" x2="640" y2="206" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowTopo)"/>
+
+    <!-- Bus → backends -->
+    <line x1="200" y1="210" x2="200" y2="245" stroke="#be185d" stroke-width="1.5" marker-end="url(#arrowPG)"/>
+    <line x1="600" y1="210" x2="600" y2="245" stroke="#065f46" stroke-width="1.5" marker-end="url(#arrowS3)"/>
+
+    <!-- Postgres -->
+    <rect x="80" y="245" width="240" height="55" rx="8" fill="#be185d"/>
+    <text x="200" y="268" font-size="11" fill="white" text-anchor="middle" font-weight="600">Postgres</text>
+    <text x="200" y="283" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">DuckLake catalogs · snapshots · app metadata</text>
+
+    <!-- S3 -->
+    <rect x="480" y="245" width="240" height="55" rx="8" fill="#065f46"/>
+    <text x="600" y="268" font-size="11" fill="white" text-anchor="middle" font-weight="600">S3</text>
+    <text x="600" y="283" font-size="8" fill="rgba(255,255,255,0.7)" text-anchor="middle">Parquet files · immutable · append-only</text>
+
+    <!-- Legend -->
+    <line x1="60" y1="322" x2="80" y2="322" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowTopo)"/>
+    <text x="86" y="325" font-size="7" fill="#64748b">query path</text>
+    <line x1="170" y1="322" x2="190" y2="322" stroke="#be185d" stroke-width="1.5"/>
+    <text x="196" y="325" font-size="7" fill="#be185d">catalog</text>
+    <line x1="270" y1="322" x2="290" y2="322" stroke="#065f46" stroke-width="1.5"/>
+    <text x="296" y="325" font-size="7" fill="#065f46">storage</text>
+    <rect x="370" y="319" width="16" height="2" fill="none" stroke="#93c5fd" stroke-width="1.5" stroke-dasharray="5,3"/>
+    <text x="390" y="325" font-size="7" fill="#93c5fd">scale on demand</text>
+  </svg>
+</div>
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row">
+      <span class="spec-key">Unit</span>
+      <span class="spec-val">1 container</span>
+      <span>One DuckDB process per container (Axum + DuckDB)</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">Protocol</span>
+      <span class="spec-val">HTTP · :8080</span>
+      <span>Plain HTTP server (Axum); no Postgres-wire listener, no in-process binding. Phoenix + Oban reach it at <code>http://$&#123;DUCKDB_HOST&#125;:$&#123;DUCKDB_PORT&#125;</code> (port defaults to <code>8080</code>). dbt's custom adapter submits SQL over the same transport.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">Caller auth</span>
+      <span class="spec-val">Shared secret (proposed)</span>
+      <span>Port <code>8080</code> is never public — a NetworkPolicy / security group restricts ingress to the Phoenix pods (primary boundary). Every request then carries <code>Authorization: Bearer ${DUCKDB_SERVICE_TOKEN}</code>, compared constant-time (<code>401</code> on failure). The service verifies the caller <em>is</em> the control plane but does <strong>not</strong> re-authorize which tables the end-user may read — it trusts Phoenix's scope (see 02 Auth). Stricter alt: mTLS / service-mesh identity. The service's own IAM task role (RDS read-only + S3) is a separate <em>outbound</em> identity, unrelated to this.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">State</span>
+      <span class="spec-val">Stateless</span>
+      <span>No shared memory between containers. All state in Postgres + S3.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">Reads</span>
+      <span class="spec-val">Horizontal</span>
+      <span>Add containers behind LB. Each handles independent queries. Scale on CPU &gt; 70%.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">Writes</span>
+      <span class="spec-val">Serialized</span>
+      <span>DuckDB service routes writes through single-writer queue per table. Oban prevents duplicate dbt runs.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">Resources</span>
+      <span class="spec-val">8GB RAM, 4 CPU</span>
+      <span>Per container. Tunable per workload.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">Auto-scale</span>
+      <span class="spec-val">HPA / ECS</span>
+      <span>CPU &gt; 70% → add container. CPU &lt; 30% → remove container.</span>
+    </div>
+  </div>
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -34,6 +171,67 @@ control plane; Oban is the scheduler; DuckDB is where the work happens.
 ```
 
 ## Storage adapter
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">AWS_ACCESS_KEY_ID</span><span class="spec-val">key</span><span>Access key. Static-key deploys (MinIO, R2, LocalStack); optional on AWS if an IAM task role / instance profile is attached.</span></div>
+    <div class="spec-row"><span class="spec-key">AWS_SECRET_ACCESS_KEY</span><span class="spec-val">secret</span><span>Secret key paired with the access key.</span></div>
+    <div class="spec-row"><span class="spec-key">AWS_SESSION_TOKEN</span><span class="spec-val">optional</span><span>Temporary-credential token (STS / role chain). Only for short-lived credentials.</span></div>
+    <div class="spec-row"><span class="spec-key">AWS_REGION</span><span class="spec-val">region</span><span>Bucket region. Required for AWS S3; harmless on S3-compatible stores that ignore it.</span></div>
+    <div class="spec-row"><span class="spec-key">AWS_ENDPOINT_URL_S3</span><span class="spec-val">endpoint</span><span>Custom S3 endpoint — <strong>MinIO, R2, LocalStack, on-prem</strong> (e.g. <code>http://minio:9000</code>). S3-scoped; <code>AWS_ENDPOINT_URL</code> redirects all services.</span></div>
+    <div class="spec-row"><span class="spec-key">AWS_ALLOW_HTTP</span><span class="spec-val"><code>"true"</code></span><span>Permit <code>http://</code> (non-TLS) endpoints. <strong>Required for MinIO / LocalStack over plain HTTP</strong>; unset in production (TLS only).</span></div>
+    <div class="spec-row"><span class="spec-key">s3_url_style</span><span class="spec-val"><code>path</code></span><span>DuckDB address style (<code>auto</code>|<code>vhost</code>|<code>path</code>). <strong>MinIO requires <code>path</code></strong> (no virtual-host DNS); AWS S3 &amp; R2 work with the default. Set via <code>SET s3_url_style='path';</code> after <code>LOAD httpfs;</code>.</span></div>
+  </div>
+
+<div class="diagram">
+  <p class="diagram-title">Hot → Warm → Cold</p>
+  <svg viewBox="0 0 800 200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrowCache" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+      </marker>
+    </defs>
+
+    <rect x="20" y="20" width="200" height="120" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+    <text x="120" y="40" font-size="11" fill="#92400e" font-weight="700" text-anchor="middle">TIER 1 — HOT</text>
+    <text x="120" y="55" font-size="9" fill="#92400e" font-weight="500" text-anchor="middle">DuckDB process memory</text>
+    <rect x="35" y="65" width="170" height="20" rx="3" fill="#fbbf24"/>
+    <text x="120" y="79" font-size="8" fill="#78350f" text-anchor="middle">Catalog metadata</text>
+    <rect x="35" y="90" width="170" height="20" rx="3" fill="#fbbf24"/>
+    <text x="120" y="104" font-size="8" fill="#78350f" text-anchor="middle">Partition zone maps</text>
+    <rect x="35" y="115" width="170" height="20" rx="3" fill="#fbbf24"/>
+    <text x="120" y="129" font-size="8" fill="#78350f" text-anchor="middle">Extension state</text>
+
+    <path d="M 120 140 L 120 160 L 310 160 L 310 140" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrowCache)"/>
+    <text x="215" y="172" font-size="8" fill="#64748b" text-anchor="middle">miss → query catalog</text>
+
+    <rect x="310" y="20" width="200" height="120" rx="8" fill="#fce7f3" stroke="#ec4899" stroke-width="2"/>
+    <text x="410" y="40" font-size="11" fill="#9d174d" font-weight="700" text-anchor="middle">TIER 2 — WARM</text>
+    <text x="410" y="55" font-size="9" fill="#9d174d" font-weight="500" text-anchor="middle">Postgres</text>
+    <rect x="325" y="65" width="170" height="20" rx="3" fill="#f472b6"/>
+    <text x="410" y="79" font-size="8" fill="#831843" text-anchor="middle">DuckLake catalogs</text>
+    <rect x="325" y="90" width="170" height="20" rx="3" fill="#f472b6"/>
+    <text x="410" y="104" font-size="8" fill="#831843" text-anchor="middle">Snapshot versions</text>
+    <rect x="325" y="115" width="170" height="20" rx="3" fill="#f472b6"/>
+    <text x="410" y="129" font-size="8" fill="#831843" text-anchor="middle">App metadata, job state</text>
+
+    <path d="M 410 140 L 410 160 L 600 160 L 600 140" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrowCache)"/>
+    <text x="505" y="172" font-size="8" fill="#64748b" text-anchor="middle">file list → scan Parquet</text>
+
+    <rect x="600" y="20" width="180" height="120" rx="8" fill="#d1fae5" stroke="#10b981" stroke-width="2"/>
+    <text x="690" y="40" font-size="11" fill="#065f46" font-weight="700" text-anchor="middle">TIER 3 — COLD</text>
+    <text x="690" y="55" font-size="9" fill="#065f46" font-weight="500" text-anchor="middle">S3</text>
+    <rect x="615" y="65" width="150" height="20" rx="3" fill="#34d399"/>
+    <text x="690" y="79" font-size="8" fill="#064e3b" text-anchor="middle">Parquet data files</text>
+    <rect x="615" y="90" width="150" height="20" rx="3" fill="#34d399"/>
+    <text x="690" y="104" font-size="8" fill="#064e3b" text-anchor="middle">Immutable, append-only</text>
+    <rect x="615" y="115" width="150" height="20" rx="3" fill="#34d399"/>
+    <text x="690" y="129" font-size="8" fill="#064e3b" text-anchor="middle">HTTP range requests</text>
+
+    <text x="120" y="195" font-size="8" fill="#92400e" font-weight="500" text-anchor="middle">~0ms (in-process)</text>
+    <text x="410" y="195" font-size="8" fill="#9d174d" font-weight="500" text-anchor="middle">~1-5ms (network)</text>
+    <text x="690" y="195" font-size="8" fill="#065f46" font-weight="500" text-anchor="middle">~10-100ms (network)</text>
+  </svg>
+</div>
 
 Storage is pluggable. The DuckDB service uses a storage interface — the
 implementation is swappable via environment variable. **S3 is the production
@@ -115,6 +313,35 @@ The DuckDB service is a **long-running process** (not short-lived workers). It:
 
 ## Read path (queries)
 
+<div class="diagram">
+  <p class="diagram-title">Read path — interactive query</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant API
+    participant Phoenix
+    participant DuckDB
+    participant Postgres
+    participant S3
+
+    API->>Phoenix: POST /v1/query {"sql": "...", "database": "landing"}
+    Phoenix->>Phoenix: authorize + scope to allowed tables
+    Phoenix->>DuckDB: execute(sql, database)
+
+    Note over DuckDB,S3: DuckDB internals
+    DuckDB->>Postgres: read current snapshot (file list)
+    Postgres-->>DuckDB: snapshot + file metadata
+    DuckDB->>DuckDB: prune partitions (zone maps)
+    DuckDB->>S3: scan needed Parquet files
+    S3-->>DuckDB: row groups (HTTP range requests)
+    DuckDB->>DuckDB: filter, project, aggregate
+
+    DuckDB-->>Phoenix: stream results
+    Phoenix-->>API: 200 OK {"columns": [...], "rows": [...]}
+  </div>
+</div>
+
+<div class="info info-blue">Interactive queries run synchronously. Expensive queries are routed to Oban jobs — Phoenix returns a job ID, results delivered via PubSub when ready.</div>
+
 ```
 API request → Phoenix → DuckDB service → Postgres (catalog) → S3 (Parquet) → response
 ```
@@ -135,6 +362,196 @@ API request → Phoenix → DuckDB service → Postgres (catalog) → S3 (Parque
 
 ## Write path (ingestion, transformation, compaction)
 
+<div class="diagram">
+  <p class="diagram-title">Staging → validation → landing</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant Producer
+    participant S3
+    participant Oban
+    participant DuckDB
+    participant Postgres
+    participant PubSub
+
+    Producer->>S3: write Parquet files to staging/orders/
+    S3-->>Oban: S3 event or cron detects new files
+
+    Oban->>Oban: enqueue ingest job (unique by table)
+    Oban->>DuckDB: ingest(table="orders", staging_path="...")
+
+    Note over DuckDB,Postgres: Ingestion worker
+    DuckDB->>S3: read staged Parquet files
+    DuckDB->>DuckDB: validate schema + row limits
+    DuckDB->>DuckDB: register partition keys in catalog
+    DuckDB->>S3: promote files to landing/orders/&lt;file_uuid&gt;.parquet
+    DuckDB->>Postgres: BEGIN transaction, update catalog, COMMIT
+
+    DuckDB-->>Oban: success
+    Oban->>S3: clean up staging files
+    Oban->>PubSub: broadcast :ingest_complete
+  </div>
+</div>
+
+<div class="info info-green">Ingestion is idempotent: UUID in filename + Oban uniqueness + catalog-level dedup. Until the catalog transaction commits, readers see the previous snapshot.</div>
+
+<div class="diagram">
+  <p class="diagram-title">How snapshots work</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant Client
+    participant Phoenix
+    participant DuckDB
+    participant Postgres
+    participant S3
+
+    Client->>Phoenix: POST /v1/query {"sql": "...", "snapshot": 42}
+
+    Note over DuckDB,S3: Snapshot resolution (time travel)
+    DuckDB->>DuckDB: rewrite read as: SELECT * FROM orders AT (VERSION => 42)
+    DuckDB->>Postgres: resolve snapshot 42 → catalog metadata (file refs)
+    Postgres-->>DuckDB: file references (S3 paths, partition keys, field_ids)
+    DuckDB->>S3: read only files referenced by snapshot 42
+    S3-->>DuckDB: Parquet data
+
+    DuckDB-->>Client: results from snapshot 42
+  </div>
+</div>
+
+<div class="info info-green">Time travel uses DuckLake's <code>AT</code> clause, not hand-rolled catalog queries:
+<pre style="margin:8px 0 0;background:rgba(0,0,0,0.04);padding:8px;border-radius:4px;">-- read a table as it was at catalog version 42
+SELECT * FROM orders AT (VERSION =&gt; 42);
+-- or as it was at a point in time
+SELECT * FROM orders AT (TIMESTAMP =&gt; now() - INTERVAL '1 week');</pre>
+DuckDB resolves the version internally against the Postgres catalog metadata; the application never selects catalog system tables directly. <strong>⚠ verify</strong> the exact <code>AT (VERSION =&gt;)</code> syntax against the current DuckLake docs (https://ducklake.select/docs/stable/duckdb/usage/time_travel.html) before implementation — <code>AT (SNAPSHOT n)</code> is a parse error, only <code>VERSION</code> and <code>TIMESTAMP</code> keys are supported.</div>
+
+<pre style="margin:8px 0 0;background:rgba(0,0,0,0.04);padding:8px;border-radius:4px;">-- read a table as it was at catalog version 42
+SELECT * FROM orders AT (VERSION =&gt; 42);
+-- or as it was at a point in time
+SELECT * FROM orders AT (TIMESTAMP =&gt; now() - INTERVAL '1 week');</pre>
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">Current read</span><span class="spec-val">default</span><span>Reads latest committed snapshot</span></div>
+    <div class="spec-row"><span class="spec-key">Time travel</span><span class="spec-val">snapshot=N</span><span>Read any historical snapshot by version number</span></div>
+    <div class="spec-row"><span class="spec-key">Consistency</span><span class="spec-val">ACID</span><span>Snapshot is immutable once committed — no dirty reads</span></div>
+    <div class="spec-row"><span class="spec-key">Isolation</span><span class="spec-val">snapshot</span><span>Readers don't block writers, writers don't block readers</span></div>
+  </div>
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">Partition apply</span><span class="spec-val">DuckDB</span><span>Reads partition keys from catalog, applies layout when writing Parquet</span></div>
+    <div class="spec-row"><span class="spec-key">Partition prune</span><span class="spec-val">DuckDB</span><span>Reads zone maps (min/max stats), skips files that don't match query filters</span></div>
+    <div class="spec-row"><span class="spec-key">Schema analysis</span><span class="spec-val">DuckDB</span><span>Analyzes column types and cardinality to suggest partition keys</span></div>
+  </div>
+
+<div class="split-grid">
+  <div class="split-card">
+    <div class="head"><span class="component-badge" style="background:#f59e0b;">Transforms</span></div>
+    <div class="body">
+      <div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">identity</span><span class="spec-val">col</span><span>Low-cardinality: region, status</span></div>
+        <div class="spec-row"><span class="spec-key">bucket</span><span class="spec-val">bucket(N, col)</span><span>Hash distribution for skew</span></div>
+        <div class="spec-row"><span class="spec-key">year</span><span class="spec-val">year(ts)</span><span>Annual</span></div>
+        <div class="spec-row"><span class="spec-key">month</span><span class="spec-val">month(ts)</span><span>Monthly (default for facts)</span></div>
+        <div class="spec-row"><span class="spec-key">day</span><span class="spec-val">day(ts)</span><span>Daily (100M+ rows/month)</span></div>
+        <div class="spec-row"><span class="spec-key">hour</span><span class="spec-val">hour(ts)</span><span>Hourly (1B+ rows/day)</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="split-card">
+    <div class="head"><span class="component-badge" style="background:#22c55e;">Grain guide</span></div>
+    <div class="body">
+      <div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">&lt; 1M rows/mo</span><span class="spec-val">none or monthly</span><span>Small dimensions</span></div>
+        <div class="spec-row"><span class="spec-key">1M–100M rows/mo</span><span class="spec-val">monthly</span><span>Standard facts</span></div>
+        <div class="spec-row"><span class="spec-key">100M–1B rows/mo</span><span class="spec-val">daily</span><span>High-volume events</span></div>
+        <div class="spec-row"><span class="spec-key">1B+ rows/mo</span><span class="spec-val">hourly or bucket</span><span>Streaming, IoT</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">identity</span><span class="spec-val">col</span><span>Low-cardinality: region, status</span></div>
+        <div class="spec-row"><span class="spec-key">bucket</span><span class="spec-val">bucket(N, col)</span><span>Hash distribution for skew</span></div>
+        <div class="spec-row"><span class="spec-key">year</span><span class="spec-val">year(ts)</span><span>Annual</span></div>
+        <div class="spec-row"><span class="spec-key">month</span><span class="spec-val">month(ts)</span><span>Monthly (default for facts)</span></div>
+        <div class="spec-row"><span class="spec-key">day</span><span class="spec-val">day(ts)</span><span>Daily (100M+ rows/month)</span></div>
+        <div class="spec-row"><span class="spec-key">hour</span><span class="spec-val">hour(ts)</span><span>Hourly (1B+ rows/day)</span></div>
+      </div>
+
+<div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">&lt; 1M rows/mo</span><span class="spec-val">none or monthly</span><span>Small dimensions</span></div>
+        <div class="spec-row"><span class="spec-key">1M–100M rows/mo</span><span class="spec-val">monthly</span><span>Standard facts</span></div>
+        <div class="spec-row"><span class="spec-key">100M–1B rows/mo</span><span class="spec-val">daily</span><span>High-volume events</span></div>
+        <div class="spec-row"><span class="spec-key">1B+ rows/mo</span><span class="spec-val">hourly or bucket</span><span>Streaming, IoT</span></div>
+      </div>
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">File selection</span><span class="spec-val">DuckDB</span><span>Reads file metadata from catalog, identifies adjacent files to merge</span></div>
+    <div class="spec-row"><span class="spec-key">Merge execution</span><span class="spec-val">DuckDB</span><span>Reads Parquet, writes merged files, updates catalog in single transaction</span></div>
+    <div class="spec-row"><span class="spec-key">Size optimization</span><span class="spec-val">DuckDB</span><span>Targets 100MB–1GB per file based on file statistics</span></div>
+  </div>
+
+<div class="diagram">
+  <p class="diagram-title">Before and after compaction</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant Oban
+    participant DuckDB
+    participant Postgres
+    participant S3
+
+    Oban->>DuckDB: compact(database="landing", table="orders")
+
+    Note over DuckDB,S3: Before compaction
+    DuckDB->>Postgres: list files for table
+    Postgres-->>DuckDB: 50 small files (1MB each)
+    DuckDB->>S3: read 50 files
+    DuckDB->>DuckDB: merge into 2 larger files
+    DuckDB->>S3: write 2 files (25MB each)
+
+    Note over DuckDB,S3: Catalog update
+    DuckDB->>Postgres: BEGIN transaction
+    DuckDB->>Postgres: remove 50 old file refs, add 2 new refs
+    DuckDB->>Postgres: publish new snapshot
+    Postgres-->>DuckDB: COMMIT
+
+    DuckDB-->>Oban: success (50 files → 2 files)
+  </div>
+</div>
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">When</span><span class="spec-val">Oban schedule</span><span>Cron or threshold-based (e.g., &gt;100 files)</span></div>
+    <div class="spec-row"><span class="spec-key">What</span><span class="spec-val">Merge files</span><span>Adjacent files within same partition</span></div>
+    <div class="spec-row"><span class="spec-key">Result</span><span class="spec-val">Same data</span><span>Same rows, fewer files, same snapshots</span></div>
+    <div class="spec-row"><span class="spec-key">Safety</span><span class="spec-val">ACID</span><span>Old files removed only after new snapshot commits</span></div>
+    <div class="spec-row"><span class="spec-key">Time travel</span><span class="spec-val">Preserved</span><span>Old snapshots still reference old files (until expired)</span></div>
+  </div>
+
+<div class="split-grid">
+  <div class="split-card">
+    <div class="head"><span class="component-badge badge-duckdb">Extensions</span></div>
+    <div class="body">
+      <div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">ducklake</span><span class="spec-val">catalog</span><span>DuckLake metadata, snapshots, ACID commits</span></div>
+        <div class="spec-row"><span class="spec-key">postgres</span><span class="spec-val">catalog backend</span><span>PostgreSQL as DuckLake catalog store</span></div>
+        <div class="spec-row"><span class="spec-key">httpfs</span><span class="spec-val">storage</span><span>S3 access via HTTP range requests</span></div>
+        <div class="spec-row"><span class="spec-key">parquet</span><span class="spec-val">format</span><span>Read/write Parquet files</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="split-card">
+    <div class="head"><span class="component-badge badge-phoenix">Settings</span></div>
+    <div class="body">
+      <div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">memory_limit</span><span class="spec-val">6GB</span><span>Process-global cap (~75% of the 8Gi pod); spills to disk on overflow.</span></div>
+        <div class="spec-row"><span class="spec-key">threads</span><span class="spec-val">CPU count</span><span>Parallel scan + query execution</span></div>
+        <div class="spec-row"><span class="spec-key">access_mode</span><span class="spec-val">READ_ONLY</span><span>Read connection: no writes allowed</span></div>
+        <div class="spec-row"><span class="spec-key">enable_progress_bar</span><span class="spec-val">false</span><span>Disabled in production</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 ```
 Oban job → DuckDB service → Postgres (catalog) → S3 (Parquet) → done
 ```
@@ -152,6 +569,144 @@ Oban job → DuckDB service → Postgres (catalog) → S3 (Parquet) → done
 - If conflict occurs, DuckLake retries automatically
 
 ## Concurrency handling
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">Catalog conns / replica</span><span class="spec-val">few per catalog</span><span>3 catalogs → low single-digit dozens. Cap so <code>catalogs × conns × replicas</code> stays under Postgres <code>max_connections</code>.</span></div>
+    <div class="spec-row"><span class="spec-key">Source</span><span class="spec-val">postgres ext. pool</span><span>Reused across requests on the persistent read connection; not opened per query.</span></div>
+    <div class="spec-row"><span class="spec-key">PgBouncer on this path</span><span class="spec-val">no — direct only</span><span>The <code>postgres</code> extension uses session-level protocol features (prepared statements / <code>SET</code>) that transaction-mode PgBouncer breaks; short catalog commits gain nothing from a pooler.</span></div>
+  </div>
+
+<table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <thead>
+      <tr style="border-bottom:2px solid #e2e8f0;">
+        <th style="text-align:left;padding:8px;color:#64748b;">Failure</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Detection</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Response</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;">Query timeout</td>
+        <td style="padding:8px;">DuckDB statement_timeout</td>
+        <td style="padding:8px;">Kill query, return 408, Oban job marked failed</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;">OOM</td>
+        <td style="padding:8px;">memory_limit exceeded</td>
+        <td style="padding:8px;">DuckDB aborts query, process survives</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;">S3 unavailable</td>
+        <td style="padding:8px;">HTTP timeout / 5xx</td>
+        <td style="padding:8px;">Retry with backoff (Oban), or 503 to client</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;">Catalog conflict</td>
+        <td style="padding:8px;">Postgres serialization error</td>
+        <td style="padding:8px;">DuckLake write_retry (up to 3 retries)</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;">Process crash</td>
+        <td style="padding:8px;">Health check failure</td>
+        <td style="padding:8px;">K8s/ECS restart, warm cache rebuilt from catalog</td>
+      </tr>
+      <tr>
+        <td style="padding:8px;">Bad SQL</td>
+        <td style="padding:8px;">DuckDB parse error</td>
+        <td style="padding:8px;">Return 400 with error message</td>
+      </tr>
+    </tbody>
+  </table>
+
+<div class="diagram">
+  <p class="diagram-title">Concurrency across containers</p>
+  <svg viewBox="0 0 800 280" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrowThread" markerWidth="8" markerHeight="6" refX="4" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#64748b"/>
+      </marker>
+    </defs>
+
+    <!-- Phoenix container -->
+    <rect x="20" y="20" width="240" height="200" rx="10" fill="#fff" stroke="#7c3aed" stroke-width="2"/>
+    <text x="140" y="40" font-size="10" fill="#7c3aed" text-anchor="middle" font-weight="700">PHOENIX</text>
+
+    <!-- Oban queue -->
+    <rect x="35" y="50" width="210" height="24" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+    <text x="140" y="66" font-size="8" fill="#6d28d9" text-anchor="middle" font-weight="600">Oban Queue (limit: 2)</text>
+
+    <!-- Worker 1 -->
+    <rect x="35" y="82" width="95" height="50" rx="5" fill="#f0fdf4" stroke="#22c55e" stroke-width="1"/>
+    <text x="82" y="100" font-size="8" fill="#166534" text-anchor="middle" font-weight="600">Worker 1</text>
+    <text x="82" y="114" font-size="7" fill="#166534" text-anchor="middle">dbt --threads 2</text>
+    <text x="82" y="126" font-size="7" fill="#22c55e" text-anchor="middle">models A, B</text>
+
+    <!-- Worker 2 -->
+    <rect x="145" y="82" width="100" height="50" rx="5" fill="#f0fdf4" stroke="#22c55e" stroke-width="1"/>
+    <text x="195" y="100" font-size="8" fill="#166534" text-anchor="middle" font-weight="600">Worker 2</text>
+    <text x="195" y="114" font-size="7" fill="#166534" text-anchor="middle">dbt --threads 2</text>
+    <text x="195" y="126" font-size="7" fill="#22c55e" text-anchor="middle">models C, D</text>
+
+    <!-- SQL output -->
+    <rect x="35" y="145" width="210" height="22" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+    <text x="140" y="160" font-size="7" fill="#1d4ed8" text-anchor="middle">SQL via HTTP</text>
+
+    <!-- Worker count -->
+    <text x="140" y="195" font-size="7" fill="#94a3b8" text-anchor="middle">2 concurrent workers</text>
+    <text x="140" y="208" font-size="7" fill="#94a3b8" text-anchor="middle">4 models total</text>
+
+    <!-- Arrow Phoenix → LB -->
+    <line x1="260" y1="155" x2="320" y2="155" stroke="#64748b" stroke-width="2" marker-end="url(#arrowThread)"/>
+
+    <!-- Load Balancer -->
+    <rect x="320" y="135" width="80" height="40" rx="6" fill="#64748b"/>
+    <text x="360" y="155" font-size="9" fill="white" text-anchor="middle" font-weight="600">LB</text>
+    <text x="360" y="168" font-size="6" fill="rgba(255,255,255,0.7)" text-anchor="middle">round-robin</text>
+
+    <!-- Arrow LB → DuckDB -->
+    <line x1="400" y1="155" x2="450" y2="155" stroke="#64748b" stroke-width="2" marker-end="url(#arrowThread)"/>
+
+    <!-- DuckDB container -->
+    <rect x="450" y="20" width="330" height="200" rx="10" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="615" y="40" font-size="10" fill="#1d4ed8" text-anchor="middle" font-weight="700">DUCKDB SERVICE</text>
+
+    <!-- Query threads -->
+    <rect x="465" y="55" width="70" height="40" rx="5" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+    <text x="500" y="72" font-size="8" fill="#1d4ed8" text-anchor="middle" font-weight="500">Query 1</text>
+    <text x="500" y="86" font-size="7" fill="#3b82f6" text-anchor="middle">4 threads</text>
+
+    <rect x="545" y="55" width="70" height="40" rx="5" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+    <text x="580" y="72" font-size="8" fill="#1d4ed8" text-anchor="middle" font-weight="500">Query 2</text>
+    <text x="580" y="86" font-size="7" fill="#3b82f6" text-anchor="middle">4 threads</text>
+
+    <rect x="625" y="55" width="70" height="40" rx="5" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+    <text x="660" y="72" font-size="8" fill="#1d4ed8" text-anchor="middle" font-weight="500">Query 3</text>
+    <text x="660" y="86" font-size="7" fill="#3b82f6" text-anchor="middle">4 threads</text>
+
+    <rect x="705" y="55" width="60" height="40" rx="5" fill="#dbeafe" stroke="#93c5fd" stroke-width="1" stroke-dasharray="3"/>
+    <text x="735" y="72" font-size="8" fill="#1d4ed8" text-anchor="middle" font-weight="500">Query N</text>
+    <text x="735" y="86" font-size="7" fill="#3b82f6" text-anchor="middle">scale</text>
+
+    <!-- Morsel note -->
+    <rect x="465" y="105" width="300" height="22" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="615" y="120" font-size="7" fill="#64748b" text-anchor="middle">Each query: 4 threads × morsel parallelism (I/O-bound)</text>
+
+    <!-- DuckDB stats -->
+    <text x="615" y="160" font-size="7" fill="#94a3b8" text-anchor="middle">8GB RAM · 4 CPU · stateless</text>
+    <text x="615" y="175" font-size="7" fill="#94a3b8" text-anchor="middle">HTTP</text>
+    <text x="615" y="195" font-size="7" fill="#94a3b8" text-anchor="middle">Horizontal scale via HPA/ECS</text>
+
+    <!-- Shared backends (below both containers) -->
+    <line x1="400" y1="220" x2="400" y2="240" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3"/>
+    <rect x="180" y="232" width="130" height="24" rx="4" fill="#be185d"/>
+    <text x="245" y="248" font-size="8" fill="white" text-anchor="middle">Postgres (catalog)</text>
+    <rect x="340" y="232" width="130" height="24" rx="4" fill="#065f46"/>
+    <text x="405" y="248" font-size="8" fill="white" text-anchor="middle">S3 / Local (Parquet)</text>
+    <text x="540" y="248" font-size="7" fill="#94a3b8">← shared by both containers</text>
+  </svg>
+</div>
+
+<div class="info info-blue">Don't fight thread counts. DuckDB's morsel parallelism is efficient at I/O-bound work (S3 reads). Oversubscription is fine when queries spend most time waiting on network, not CPU.</div>
 
 ### Two levels of serialization
 
@@ -252,6 +807,20 @@ COMMIT;
 Only one transaction commits at a time. Others wait or retry.
 
 ## Implementation
+
+<div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">ducklake</span><span class="spec-val">catalog</span><span>DuckLake metadata, snapshots, ACID commits</span></div>
+        <div class="spec-row"><span class="spec-key">postgres</span><span class="spec-val">catalog backend</span><span>PostgreSQL as DuckLake catalog store</span></div>
+        <div class="spec-row"><span class="spec-key">httpfs</span><span class="spec-val">storage</span><span>S3 access via HTTP range requests</span></div>
+        <div class="spec-row"><span class="spec-key">parquet</span><span class="spec-val">format</span><span>Read/write Parquet files</span></div>
+      </div>
+
+<div class="spec-rows" style="margin:0;">
+        <div class="spec-row"><span class="spec-key">memory_limit</span><span class="spec-val">6GB</span><span>Process-global cap (~75% of the 8Gi pod); spills to disk on overflow.</span></div>
+        <div class="spec-row"><span class="spec-key">threads</span><span class="spec-val">CPU count</span><span>Parallel scan + query execution</span></div>
+        <div class="spec-row"><span class="spec-key">access_mode</span><span class="spec-val">READ_ONLY</span><span>Read connection: no writes allowed</span></div>
+        <div class="spec-row"><span class="spec-key">enable_progress_bar</span><span class="spec-val">false</span><span>Disabled in production</span></div>
+      </div>
 
 ### Recommended: Rust service
 
@@ -380,6 +949,80 @@ The same single Postgres also holds the app database; the Phoenix-side pool
 > DuckDB version before code depends on a specific knob.
 
 ## Deployment
+
+<table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <thead>
+      <tr style="border-bottom:2px solid #e2e8f0;">
+        <th style="text-align:left;padding:8px;color:#64748b;">Container</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Setting</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Value</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Why</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;">Phoenix</td>
+        <td style="padding:8px;">Oban transform limit</td>
+        <td style="padding:8px;"><code>2</code></td>
+        <td style="padding:8px;color:#64748b;">2 concurrent dbt runs. Workers are stateless.</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;">Worker</td>
+        <td style="padding:8px;">dbt threads</td>
+        <td style="padding:8px;"><code>2</code></td>
+        <td style="padding:8px;color:#64748b;">2 models per run submitted to DuckDB service in parallel.</td>
+      </tr>
+      <tr>
+        <td style="padding:8px;">DuckDB</td>
+        <td style="padding:8px;">DuckDB threads</td>
+        <td style="padding:8px;"><code>4</code></td>
+        <td style="padding:8px;color:#64748b;">Full core usage per query. Morsel parallelism handles I/O efficiently.</td>
+      </tr>
+    </tbody>
+  </table>
+
+<div class="diagram">
+  <p class="diagram-title">Health check flow</p>
+  <div class="mermaid">
+sequenceDiagram
+    participant K8s as K8s / ECS
+    participant Service as DuckDB Service
+    participant DuckDB
+    participant Postgres
+    participant S3
+
+    K8s->>Service: GET /health
+
+    Note over Service,S3: Health checks
+    Service->>DuckDB: SELECT 1
+    DuckDB-->>Service: ok
+    Service->>Postgres: SELECT 1
+    Postgres-->>Service: ok
+    Service->>S3: HEAD bucket
+    S3-->>Service: ok
+
+    Service-->>K8s: 200 OK {"status": "healthy", "checks": {...}}
+  </div>
+</div>
+
+<pre style="margin:0;white-space:pre-wrap;">{
+  "status": "healthy",
+  "checks": {
+    "duckdb": { "status": "ok", "latency_ms": 1 },
+    "postgres": { "status": "ok", "latency_ms": 3 },
+    "s3": { "status": "ok", "latency_ms": 12 }
+  },
+  "uptime_seconds": 86400,
+  "memory_mb": 2048
+}</pre>
+
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row"><span class="spec-key">Liveness</span><span class="spec-val">/health</span><span>Is the process alive? Restart if failing.</span></div>
+    <div class="spec-row"><span class="spec-key">Readiness</span><span class="spec-val">/health/ready</span><span>Can it serve traffic? Remove from LB if failing.</span></div>
+    <div class="spec-row"><span class="spec-key">Interval</span><span class="spec-val">10s</span><span>Check every 10 seconds.</span></div>
+    <div class="spec-row"><span class="spec-key">Timeout</span><span class="spec-val">5s</span><span>Fail if no response in 5 seconds.</span></div>
+    <div class="spec-row"><span class="spec-key">Threshold</span><span class="spec-val">3 failures</span><span>Restart/remove after 3 consecutive failures.</span></div>
+  </div>
 
 Single container deployment:
 
@@ -528,6 +1171,24 @@ S3) but not writes.
 
 ## What the service does not do
 
+<div class="spec-rows" style="margin:0;">
+    <div class="spec-row">
+      <span class="spec-key">Phoenix container</span>
+      <span class="spec-val">Oban limit: 2</span>
+      <span>How many dbt run workers execute concurrently. Workers are stateless — they submit SQL to DuckDB service.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">dbt (in worker)</span>
+      <span class="spec-val">threads: 2</span>
+      <span>How many models each worker submits to DuckDB service in parallel.</span>
+    </div>
+    <div class="spec-row">
+      <span class="spec-key">DuckDB service</span>
+      <span class="spec-val">threads: 4</span>
+      <span>Morsel-Run Parallelism — each query splits across CPU cores inside DuckDB container.</span>
+    </div>
+  </div>
+
 - No *data-plane* access control — trusts the control plane's authorization
   (which tables an end-user may read is Phoenix's decision, not DuckDB's). It
   does authenticate that the *caller* is the control plane — see
@@ -548,6 +1209,110 @@ by the DuckDB service — adding more containers doesn't increase write throughp
 
 ## Design Decisions
 
+<div class="diagram">
+  <p class="diagram-title">Trust boundary: DuckDB trusts Phoenix completely</p>
+  <svg viewBox="0 0 800 160" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrowSec" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+      </marker>
+    </defs>
+
+    <!-- Phoenix -->
+    <rect x="20" y="30" width="180" height="100" rx="10" fill="#7c3aed" stroke="#5b21b6" stroke-width="2"/>
+    <text x="110" y="60" font-size="12" fill="white" text-anchor="middle" font-weight="700">Phoenix</text>
+    <text x="110" y="80" font-size="9" fill="rgba(255,255,255,0.8)" text-anchor="middle">Auth + Authorization</text>
+    <text x="110" y="95" font-size="9" fill="rgba(255,255,255,0.8)" text-anchor="middle">Scope to allowed tables</text>
+    <text x="110" y="115" font-size="9" fill="rgba(255,255,255,0.8)" text-anchor="middle">All auth logic here</text>
+
+    <!-- Arrow -->
+    <line x1="200" y1="80" x2="310" y2="80" stroke="#64748b" stroke-width="2" marker-end="url(#arrowSec)"/>
+    <rect x="210" y="68" width="90" height="24" rx="4" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+    <text x="255" y="84" font-size="8" fill="#92400e" text-anchor="middle" font-weight="500">trusted boundary</text>
+
+    <!-- DuckDB -->
+    <rect x="310" y="30" width="180" height="100" rx="10" fill="#1d4ed8" stroke="#1e40af" stroke-width="2"/>
+    <text x="400" y="60" font-size="12" fill="white" text-anchor="middle" font-weight="700">DuckDB</text>
+    <text x="400" y="80" font-size="9" fill="rgba(255,255,255,0.8)" text-anchor="middle">No auth</text>
+    <text x="400" y="95" font-size="9" fill="rgba(255,255,255,0.8)" text-anchor="middle">No access control</text>
+    <text x="400" y="115" font-size="9" fill="rgba(255,255,255,0.8)" text-anchor="middle">Executes what Phoenix sends</text>
+
+    <!-- Arrow -->
+    <line x1="490" y1="80" x2="560" y2="80" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowSec)"/>
+
+    <!-- Postgres + S3 -->
+    <rect x="560" y="30" width="100" height="45" rx="6" fill="#be185d"/>
+    <text x="610" y="58" font-size="9" fill="white" text-anchor="middle">Postgres</text>
+    <rect x="560" y="85" width="100" height="45" rx="6" fill="#065f46"/>
+    <text x="610" y="113" font-size="9" fill="white" text-anchor="middle">S3</text>
+
+    <!-- No direct access -->
+    <line x1="200" y1="130" x2="560" y2="130" stroke="#ef4444" stroke-width="1" stroke-dasharray="4"/>
+    <text x="380" y="148" font-size="9" fill="#ef4444" text-anchor="middle">No direct client access to DuckDB, Postgres, or S3</text>
+  </svg>
+</div>
+
+<table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <thead>
+      <tr style="border-bottom:2px solid #e2e8f0;">
+        <th style="text-align:left;padding:8px;color:#64748b;width:30px;">#</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Issue</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Decision</th>
+        <th style="text-align:left;padding:8px;color:#64748b;">Why</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#ef4444;">D1</td>
+        <td style="padding:8px;">Rust vs Python for DuckDB service</td>
+        <td style="padding:8px;">Rust (Axum + duckdb-rs)</td>
+        <td style="padding:8px;color:#64748b;">No GIL, lower memory, smaller image. Long-running compute engine favors performance over dev speed.</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#ec4899;">D7</td>
+        <td style="padding:8px;">Three-layer threading: Oban × dbt × DuckDB</td>
+        <td style="padding:8px;">Oban: 2, dbt threads: 2, DuckDB threads: 4</td>
+        <td style="padding:8px;color:#64748b;">Oversubscription is fine — queries are I/O-bound (S3). DuckDB morsel parallelism handles CPU contention efficiently.</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#065f46;">D8</td>
+        <td style="padding:8px;">Intelligence split: Phoenix (when) vs DuckDB (how)</td>
+        <td style="padding:8px;">Phoenix schedules, DuckDB executes</td>
+        <td style="padding:8px;color:#64748b;">Phoenix decides when to compact/partition (cron, thresholds). DuckDB decides how (file selection, merge strategy, size optimization).</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#f59e0b;">D2</td>
+        <td style="padding:8px;">Write serialization: two-level model</td>
+        <td style="padding:8px;">Oban (per-project, replace args) + DuckDB service (per-table)</td>
+        <td style="padding:8px;color:#64748b;">Oban replaces waiting job args on new push (latest wins). DuckDB service parses SQL, routes writes through single-writer queue per table.</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#3b82f6;">D3</td>
+        <td style="padding:8px;">Read connection: per-request vs persistent</td>
+        <td style="padding:8px;">Persistent read-only connection</td>
+        <td style="padding:8px;color:#64748b;">Catalog metadata cached in process memory. No re-initialization per query.</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#22c55e;">D4</td>
+        <td style="padding:8px;">Write connection: shared vs temporary</td>
+        <td style="padding:8px;">Temporary per write operation</td>
+        <td style="padding:8px;color:#64748b;">No cross-operation state leakage. Clean separation between reads and writes.</td>
+      </tr>
+      <tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px;font-weight:600;color:#ec4899;">D5</td>
+        <td style="padding:8px;">Partition keys in file paths vs catalog</td>
+        <td style="padding:8px;">Catalog metadata only</td>
+        <td style="padding:8px;color:#64748b;">Partition layout can evolve without rewriting files. DuckLake handles mapping.</td>
+      </tr>
+      <tr>
+        <td style="padding:8px;font-weight:600;color:#0f172a;">D6</td>
+        <td style="padding:8px;">Scaling reads vs writes</td>
+        <td style="padding:8px;">Reads: horizontal (HPA). Writes: vertical.</td>
+        <td style="padding:8px;color:#64748b;">Reads are stateless containers. Writes bottleneck at Oban serialization, not DuckDB capacity.</td>
+      </tr>
+    </tbody>
+  </table>
+
 | # | Issue | Decision | Why |
 |---|-------|----------|-----|
 | D1 | Rust vs Python for DuckDB service | Rust (Axum + duckdb-rs) | No GIL, lower memory, smaller image. Long-running compute engine favors performance over dev speed. |
@@ -556,3 +1321,27 @@ by the DuckDB service — adding more containers doesn't increase write throughp
 | D4 | Read connection: per-request vs persistent | Persistent read-only connection | Catalog metadata cached in process memory. No re-initialization per query. |
 | D5 | Write connection: shared vs temporary | Temporary per write operation | No cross-operation state leakage. Clean separation between reads and writes. |
 | D6 | Scaling reads vs writes | Reads: horizontal (HPA). Writes: vertical. | Reads are stateless containers. Writes bottleneck at Oban serialization, not DuckDB capacity. |
+
+## Sources & further reading
+
+<div class="related">
+  <span class="related-label">References</span>
+  <div class="related-grid">
+    <a href="https://duckdb.org/docs/" class="related-link" target="_blank">
+      <span class="name">DuckDB Docs</span>
+      <span class="desc">Official DuckDB documentation</span>
+    </a>
+    <a href="https://ducklake.select/" class="related-link" target="_blank">
+      <span class="name">DuckLake Extension</span>
+      <span class="desc">Catalog-backed table format for DuckDB</span>
+    </a>
+    <a href="https://duckdb.org/docs/extensions/httpfs.html" class="related-link" target="_blank">
+      <span class="name">httpfs Extension</span>
+      <span class="desc">HTTP/S3 file access for DuckDB</span>
+    </a>
+    <a href="https://github.com/TRANTANKHOA/phoenix-lake/blob/main/architecture/ducklake-control-plane/03-duckdb-service.md" class="related-link" target="_blank">
+      <span class="name">Full Design Doc</span>
+      <span class="desc">03-duckdb-service.md — process model, concurrency, deployment</span>
+    </a>
+  </div>
+</div>
