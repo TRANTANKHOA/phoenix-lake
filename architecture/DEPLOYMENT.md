@@ -275,4 +275,4 @@ SECRET_KEY_BASE=dev_only_secret_key_base</code></pre>
     <div class="spec-row"><div class="spec-label">DUCKDB_MEMORY_LIMIT</div><div class="spec-value">DuckDB process-global memory cap (~75% of the 8Gi pod). Default: <code>6GB</code>. Spills to disk on overflow — see scaling/memory spec.</div></div>
     <div class="spec-row"><div class="spec-label">POOL_SIZE</div><div class="spec-value">Postgres connection pool size. Default: <code>10</code>.</div></div>
   </div>
-<
+</div>

@@ -142,3 +142,5 @@
   <div class="glossary-def">The core invariant: write immutable Parquet to S3 first, then publish via a Postgres transaction. Readers always see a consistent snapshot.</div>
   <div class="glossary-why"><strong>Why:</strong> Files are immutable; publication is transactional — no partial writes, no inconsistent state. Concurrency reduces to one writer per table, unlimited readers.</div>
 </div>
+
+</div>
