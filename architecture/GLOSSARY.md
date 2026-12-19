@@ -1,48 +1,8 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Glossary — Phoenix Lake</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦆</text></svg>">
-<link rel="stylesheet" href="styles.css">
-</head>
-<body>
-
-<nav class="site-nav">
-  <a class="brand" href="index.html"><span>🦆</span> Phoenix Lake</a>
-  <a href="index.html">Overview</a>
-  <div class="nav-dropdown">
-    <a href="architecture.html">Design</a>
-    <div class="dropdown-menu">
-      <a href="architecture.html"><span class="nav-icon">📐</span><span class="nav-label">Architecture<span class="nav-desc">System overview, components, boundaries</span></span></a>
-      <a href="phoenix.html"><span class="nav-icon">🔮</span><span class="nav-label">Phoenix<span class="nav-desc">Control plane, API, LiveView, Oban</span></span></a>
-      <a href="duckdb-service.html"><span class="nav-icon">🦆</span><span class="nav-label">DuckDB Service<span class="nav-desc">Compute engine, queries, ingestion</span></span></a>
-      <a href="postgres.html"><span class="nav-icon">🐘</span><span class="nav-label">Postgres<span class="nav-desc">Catalogs, app metadata, DuckLake</span></span></a>
-      <a href="s3.html"><span class="nav-icon">🪣</span><span class="nav-label">S3<span class="nav-desc">Storage, staging, partitioning</span></span></a>
-      <div class="dropdown-divider"></div>
-      <a href="data-flows.html"><span class="nav-icon">🔀</span><span class="nav-label">Data Flows<span class="nav-desc">Ingestion, query, transformation</span></span></a>
-      <a href="auth.html"><span class="nav-icon">🔐</span><span class="nav-label">Auth<span class="nav-desc">Tokens, IdP, grants, roles</span></span></a>
-      <a href="ui.html"><span class="nav-icon">🖥️</span><span class="nav-label">UI Mockup<span class="nav-desc">LiveView dashboard preview</span></span></a>
-    </div>
-  </div>
-  <div class="nav-dropdown">
-    <a href="scaling.html">Build</a>
-    <div class="dropdown-menu">
-      <a href="scaling.html"><span class="nav-icon">📈</span><span class="nav-label">Scaling<span class="nav-desc">Reads, writes, boundaries</span></span></a>
-      <a href="dbt.html"><span class="nav-icon">🔄</span><span class="nav-label">dbt<span class="nav-desc">Git-synced transformations</span></span></a>
-      <a href="deployment.html"><span class="nav-icon">🚀</span><span class="nav-label">Deployment<span class="nav-desc">Docker, K8s, AWS</span></span></a>
-      <a href="api.html"><span class="nav-icon">📡</span><span class="nav-label">API Reference<span class="nav-desc">OpenAPI spec, Swagger UI</span></span></a>
-      <a href="spec.html"><span class="nav-icon">✅</span><span class="nav-label">Specs<span class="nav-desc">Given/When/Then behaviors, CI-linked</span></span></a>
-    </div>
-  </div>
-  <a href="glossary.html">Glossary</a>
-<button class="dark-toggle" onclick="toggleTheme()" aria-label="Toggle dark mode">🌙</button>
-</nav>
-
-<main>
-<h1>Glossary</h1>
-<p class="subtitle">Core concepts and technology choices with trade-offs.</p>
+<!-- Single-sourced: this file generates docs/glossary via scripts/render_docs.py.
+     The page was the sole source (no prior md), so its structured content
+     moved here verbatim as a raw-HTML block during migration 2026-12-19.
+     Edit HERE, never in docs/. -->
+# Glossary
 
 <div class="glossary-list">
 
@@ -182,29 +142,3 @@
   <div class="glossary-def">The core invariant: write immutable Parquet to S3 first, then publish via a Postgres transaction. Readers always see a consistent snapshot.</div>
   <div class="glossary-why"><strong>Why:</strong> Files are immutable; publication is transactional — no partial writes, no inconsistent state. Concurrency reduces to one writer per table, unlimited readers.</div>
 </div>
-
-</div>
-</main>
-
-<footer class="site-footer">
-  <p>Design spec: <a href="https://github.com/TRANTANKHOA/phoenix-lake/blob/main/architecture/ducklake-control-plane.md">architecture/ducklake-control-plane.md</a> · full set: <a href="https://github.com/TRANTANKHOA/phoenix-lake/tree/main/architecture/ducklake-control-plane">architecture/ducklake-control-plane/</a> · Phoenix Lake</p>
-</footer>
-<script>document.querySelectorAll("a[href^=\"http\"]").forEach(a=>a.target="_blank")</script>
-<script>
-function toggleTheme() {
-  const html = document.documentElement;
-  const current = html.getAttribute("data-theme");
-  const next = current === "dark" ? "light" : "dark";
-  html.setAttribute("data-theme", next);
-  localStorage.setItem("theme", next);
-  document.querySelector(".dark-toggle").textContent = next === "dark" ? "\u2600\uFE0F" : "\uD83C\uDF19";
-}
-(function() {
-  const saved = localStorage.getItem("theme") || "light";
-  document.documentElement.setAttribute("data-theme", saved);
-  const btn = document.querySelector(".dark-toggle");
-  if (btn) btn.textContent = saved === "dark" ? "\u2600\uFE0F" : "\uD83C\uDF19";
-})();
-</script>
-</body>
-</html>

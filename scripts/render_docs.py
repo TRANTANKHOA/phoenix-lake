@@ -96,6 +96,27 @@ PAGES = [
         "subtitle": "Two authentication paths, one authorization model. All auth logic lives in the control plane — DuckDB never sees unauthenticated work.",
         "active": "auth.html",
     },
+    {
+        "source": "architecture/GLOSSARY.md",
+        "out": "docs/glossary.html",
+        "title": "Glossary — Phoenix Lake",
+        "subtitle": "Core concepts and technology choices with trade-offs.",
+        "active": "glossary.html",
+    },
+    {
+        "source": "architecture/DEPLOYMENT.md",
+        "out": "docs/deployment.html",
+        "title": "Deployment — Phoenix Lake",
+        "subtitle": "Docker Compose, Kubernetes, and AWS deployment modes with environment config.",
+        "active": "deployment.html",
+    },
+    {
+        "source": "architecture/INDEX.md",
+        "out": "docs/index.html",
+        "title": "Phoenix Lake",
+        "subtitle": "Greenfield \"minimum viable lakehouse\" — Elixir/Phoenix control plane, DuckDB engine, one Postgres + three DuckLake catalogs, Parquet on pluggable storage.",
+        "active": "index.html",
+    },
 ]
 
 # Shared-runtime principle (user directive 2026-12-19): EVERY docs page flows
@@ -103,14 +124,13 @@ PAGES = [
 # Pending pages migrate one at a time: two-way reconcile (port HTML-only
 # facts/diagrams INTO the md, keep md-only sections), then move the entry
 # into PAGES and git rm the hand page. This list is the remaining queue.
-PENDING = [
-    # bespoke-content pages: migrate with md+raw-HTML sources of their own
-    {"out": "docs/deployment.html", "source": None},
-    {"out": "docs/glossary.html", "source": None},
-    {"out": "docs/ui.html", "source": "architecture/UI_DESIGN.md"},
-    {"out": "docs/index.html", "source": None},
-    {"out": "docs/api.html", "source": None},
-]
+PENDING = []
+
+# Permanently hand-built (outside the shared runtime by design):
+#   docs/ui.html  — the dashboard MOCKUP itself is the artifact (bespoke
+#                   HTML/CSS; UI_DESIGN.md documents the design)
+#   docs/api.html — Swagger UI wrapper around openapi.yaml (external
+#                   viewer; nothing to generate)
 
 GITHUB = "https://github.com/TRANTANKHOA/phoenix-lake"
 
