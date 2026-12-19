@@ -136,3 +136,28 @@ a { color: var(--color-phoenix); }
   padding: 12px; margin: 8px 0; font-size: 13px; }
 .job-detail pre { background: var(--color-surface); padding: 8px;
   border-radius: var(--radius); overflow-x: auto; }
+
+/* ingest dropzone (UI_DESIGN.md page 5 — mockup fidelity) */
+.dropzone {
+  position: relative;
+  flex: 1;
+  border: 2px dashed var(--color-border);
+  border-radius: 8px;
+  padding: 28px 16px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--color-muted);
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.dropzone:hover, .dropzone:focus-visible { border-color: var(--color-phoenix); }
+.dropzone.dragover { border-color: var(--color-phoenix); background: var(--color-bg); }
+.dropzone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.dropzone-hint strong { color: var(--color-text); }
+.dropzone-file { margin-top: 6px; color: var(--color-text); font-weight: 600; }

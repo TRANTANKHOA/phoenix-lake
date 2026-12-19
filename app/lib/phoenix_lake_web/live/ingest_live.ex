@@ -61,7 +61,14 @@ defmodule PhoenixLakeWeb.IngestLive do
           </label>
         </div>
         <div class="toolbar">
-          <input type="file" name="file" accept=".parquet" disabled={!@can_write} />
+          <div class="dropzone" data-phx-hook="Dropzone" tabindex="0" role="button"
+            aria-label="Choose a parquet file to upload">
+            <input type="file" name="file" accept=".parquet" disabled={!@can_write} />
+            <div class="dropzone-hint">
+              <strong>Drop a .parquet file</strong> or click to browse
+              <div class="dropzone-file"></div>
+            </div>
+          </div>
           <button type="submit" disabled={!@can_write or @table == ""}>Upload</button>
         </div>
       </form>

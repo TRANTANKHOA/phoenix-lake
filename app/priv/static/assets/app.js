@@ -21,6 +21,49 @@
     },
   };
 
+  hooks.Dropzone = {
+    mounted: function () {
+      var zone = this.el;
+      var input = zone.querySelector("input[type=file]");
+      var fileLabel = zone.querySelector(".dropzone-file");
+
+      var showFile = function () {
+        if (fileLabel && input.files.length) {
+          var f = input.files[0];
+          fileLabel.textContent = f.name + " (" + Math.ceil(f.size / 1024) + " KB)";
+        }
+      };
+
+      zone.addEventListener("click", function (e) {
+        if (!input.disabled && !e.target.closest("input")) input.click();
+      });
+      zone.addEventListener("keydown", function (e) {
+        if (!input.disabled && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          input.click();
+        }
+      });
+      ["dragenter", "dragover"].forEach(function (ev) {
+        zone.addEventListener(ev, function (e) {
+          e.preventDefault();
+          if (!input.disabled) zone.classList.add("dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach(function (ev) {
+        zone.addEventListener(ev, function () { zone.classList.remove("dragover"); });
+      });
+      zone.addEventListener("drop", function (e) {
+        e.preventDefault();
+        if (input.disabled) return;
+        if (e.dataTransfer && e.dataTransfer.files.length) {
+          input.files = e.dataTransfer.files;
+          showFile();
+        }
+      });
+      input.addEventListener("change", showFile);
+    },
+  };
+
   var socket = new LiveView.LiveSocket("/live", Phoenix.Socket, {
     params: csrf ? { _csrf_token: csrf.content } : {},
     hooks: hooks,
