@@ -266,6 +266,51 @@ Upload and monitor file ingestion.
 - Progress bar via PubSub
 - Error details with schema mismatch info
 
+### 6. Login
+
+The only unauthenticated page. One card, centered, two paths in
+priority order: SSO first (the AUTH_MODULE Flow-1 destination, shown
+disabled until the IdP integration exists — never a dead button that
+looks clickable), API-token fallback as the always-working path.
+
+```
+┌─────────────────────────────────────────────────────┐
+│                                                     │
+│                    🦆  Phoenix Lake                  │
+│               minimum viable lakehouse               │
+│                                                     │
+│    ┌───────────────────────────────────────────┐    │
+│    │                                           │    │
+│    │   [        Sign in with SSO  (soon)     ]  │    │
+│    │        single sign-on — not yet wired      │    │
+│    │                                           │    │
+│    │   ─────────────── or ─────────────────     │    │
+│    │                                           │    │
+│    │   API token                                │    │
+│    │   [ pk_live_••••••••••••••••••••••••   ]  │    │
+│    │   from your vault — starts with pk_live_   │    │
+│    │                                           │    │
+│    │   [              Sign in               ]   │    │
+│    │                                           │    │
+│    └───────────────────────────────────────────┘    │
+│                                                     │
+│   states:  ✓ Signed out.            (info banner)   │
+│            ✗ Invalid or expired token (alert,       │
+│              field cleared + refocused)             │
+└─────────────────────────────────────────────────────┘
+```
+
+**Controller:** `SessionController` (plain HTML, root layout only — no
+navbar until there is a user)
+- SSO button disabled with reason until AUTH_MODULE Flow 1 ships; token
+  form is the v1 path (session cookie, revocation-checked per request)
+- token input is `type=password`, autofocuses on every render
+- success lands on `/query` (founder pass), already-authed visits to
+  `/login` redirect there too
+- an account with no read grants still signs in and sees Query with the
+  "No readable databases" state — auth failure and empty-grant are
+  different signals and must not look alike
+
 ## Navigation
 
 ```
@@ -277,6 +322,7 @@ Upload and monitor file ingestion.
 
 | Route | LiveView | Auth |
 |-------|----------|------|
+| `/login` | `SessionController` | public |
 | `/` | `DashboardLive` | session |
 | `/query` | `QueryLive` | session |
 | `/datasets` | `DatasetsLive` | session |

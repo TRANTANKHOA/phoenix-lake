@@ -444,6 +444,62 @@
   </div>
 </div>
 
+<div class="page" style="margin-top:40px; border-top: 2px solid #e2e8f0; padding-top: 24px;">
+  <div class="page-title">Login</div>
+  <div class="page-subtitle">— SessionController · /login · public — the only unauthenticated page; SSO first, API-token fallback always works</div>
+
+  <div style="max-width:400px;margin:0 auto;">
+
+    <!-- state: signed-out acknowledgment -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-body" style="text-align:center;">
+        <div style="font-size:40px;">🦆</div>
+        <div style="font-size:22px;font-weight:700;margin-top:8px;">Phoenix Lake</div>
+        <div style="font-size:12px;color:#64748b;">minimum viable lakehouse</div>
+      </div>
+      <div style="padding:10px 16px;background:#f0fdf4;border-top:1px solid #bbf7d0;font-size:12px;color:#15803d;">
+        Signed out.
+      </div>
+    </div>
+
+    <!-- state: invalid token (alert) -->
+    <div class="card" style="margin-bottom:16px;">
+      <div style="padding:10px 16px;background:#fef2f2;border-bottom:1px solid #fee2e2;font-size:12px;color:#b91c1c;">
+        Invalid or expired token
+      </div>
+      <div class="card-body">
+        <button class="btn btn-outline" style="width:100%;justify-content:center;cursor:not-allowed;opacity:0.7;" disabled>
+          Sign in with SSO <span style="font-size:10px;font-weight:700;text-transform:uppercase;border:1px solid #e2e8f0;border-radius:999px;padding:1px 8px;margin-left:8px;">soon</span>
+        </button>
+        <div style="display:flex;align-items:center;gap:10px;color:#64748b;font-size:12px;margin:14px 0;">
+          <span style="flex:1;height:1px;background:#e2e8f0;"></span>or<span style="flex:1;height:1px;background:#e2e8f0;"></span>
+        </div>
+        <div style="font-size:12px;font-weight:600;margin-bottom:4px;">API token</div>
+        <input type="password" value="pk_live_••••••••" style="width:100%;padding:8px 10px;border:1px solid #fecaca;border-radius:6px;font-family:monospace;font-size:13px;" />
+        <div style="font-size:11px;color:#64748b;margin:6px 0 12px;">from your vault — starts with <code>pk_live_…</code></div>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;">Sign in</button>
+      </div>
+    </div>
+
+    <!-- state: quiet (first visit) -->
+    <div class="card">
+      <div class="card-body">
+        <button class="btn btn-outline" style="width:100%;justify-content:center;cursor:not-allowed;opacity:0.7;" disabled>
+          Sign in with SSO <span style="font-size:10px;font-weight:700;text-transform:uppercase;border:1px solid #e2e8f0;border-radius:999px;padding:1px 8px;margin-left:8px;">soon</span>
+        </button>
+        <div style="display:flex;align-items:center;gap:10px;color:#64748b;font-size:12px;margin:14px 0;">
+          <span style="flex:1;height:1px;background:#e2e8f0;"></span>or<span style="flex:1;height:1px;background:#e2e8f0;"></span>
+        </div>
+        <div style="font-size:12px;font-weight:600;margin-bottom:4px;">API token</div>
+        <input type="password" placeholder="pk_live_…" style="width:100%;padding:8px 10px;border:1px solid #e2e8f0;border-radius:6px;font-family:monospace;font-size:13px;" />
+        <div style="font-size:11px;color:#64748b;margin:6px 0 12px;">from your vault — starts with <code>pk_live_…</code></div>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;">Sign in</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
 <div class="footer">
   <p>UI mockup — <a href="https://github.com/TRANTANKHOA/phoenix-lake/blob/main/architecture/UI_DESIGN.md">architecture/UI_DESIGN.md</a> · Phoenix Lake</p>
 </div>

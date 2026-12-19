@@ -17,9 +17,10 @@ defmodule PhoenixLakeWeb.SessionController do
     if conn.assigns[:current_user] do
       redirect(conn, to: "/query")
     else
-      # P3: a small peak-end nicety — acknowledge the logout
-      message = if params["logged_out"], do: "Signed out.", else: nil
-      render(conn, :login, error: message, token: "")
+      # UI_DESIGN.md page 6: signed-out ack is an info notice, distinct
+      # from the alert-styled invalid-token error
+      notice = if params["logged_out"], do: "Signed out.", else: nil
+      render(conn, :login, error: nil, notice: notice, token: "")
     end
   end
 
@@ -36,12 +37,14 @@ defmodule PhoenixLakeWeb.SessionController do
       :error ->
         render(conn, :login,
           error: "Invalid or expired token",
+          notice: nil,
           token: ""
         )
     end
   end
 
-  def create(conn, _params), do: render(conn, :login, error: "Token required", token: "")
+  def create(conn, _params),
+    do: render(conn, :login, error: "Token required", notice: nil, token: "")
 
   # GET logout (v1 scope cut: no ujs for method spoofing; logout-CSRF is
   # an accepted dev-grade tradeoff — token revocation is the real control)

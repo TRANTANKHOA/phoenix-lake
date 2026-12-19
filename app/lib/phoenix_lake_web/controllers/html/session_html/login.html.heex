@@ -1,14 +1,31 @@
 <div class="login-wrap">
-  <div class="card">
-    <h1>🦆 Phoenix Lake</h1>
-    <p style="color: var(--color-muted)">Sign in with an API token (<code>pk_live_…</code>)</p>
+  <div class="card login-card">
+    <div class="login-brand">
+      <span class="login-mark" aria-hidden="true">🦆</span>
+      <h1>Phoenix Lake</h1>
+      <p class="login-tagline">minimum viable lakehouse</p>
+    </div>
+
     <%= if @error do %>
-      <div class="banner banner-error"><%= @error %></div>
+      <div class="banner banner-error" role="alert"><%= @error %></div>
     <% end %>
+    <%= if @notice do %>
+      <div class="banner banner-info" role="status"><%= @notice %></div>
+    <% end %>
+
+    <button type="button" class="idp-btn" disabled
+      title="Single sign-on arrives with the IdP integration (AUTH_MODULE Flow 1)">
+      Sign in with SSO <span class="idp-soon">soon</span>
+    </button>
+    <div class="auth-divider" role="separator"><span>or</span></div>
+
     <form method="post" action="/login">
       <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
-      <input type="password" name="token" value={@token} placeholder="pk_live_…" autofocus autocomplete="off" />
-      <button type="submit">Sign in</button>
+      <label for="token">API token</label>
+      <input type="password" id="token" name="token" value={@token}
+        placeholder="pk_live_…" autocomplete="off" />
+      <p class="login-hint">from your vault — starts with <code>pk_live_…</code></p>
+      <button type="submit" class="login-submit">Sign in</button>
     </form>
   </div>
 </div>
