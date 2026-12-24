@@ -74,9 +74,11 @@ defmodule PhoenixLakeWeb.TableLive do
         <div class="card" style="margin-bottom: 16px">
           <h2>Stats</h2>
           <p>
-            <strong><%= @table.row_count || 0 %></strong> rows ·
-            <strong><%= @table.size_bytes || 0 %></strong> bytes ·
-            snapshot <%= @table.snapshot_id || "—" %>
+            <strong><%= @table.row_count || 0 %></strong> rows
+            <%= if @table.size_bytes do %> ·
+              <strong><%= @table.size_bytes %></strong> bytes
+            <% end %>
+            <%= if @table.snapshot_id do %> · snapshot <%= @table.snapshot_id %><% end %>
             <%= if @table.partition_columns != [] do %>
               · partitioned on <code><%= Enum.join(@table.partition_columns, ", ") %></code>
             <% end %>

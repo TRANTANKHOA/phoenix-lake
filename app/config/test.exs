@@ -15,9 +15,14 @@ config :phoenix_lake, PhoenixLake.Repo,
 
 config :phoenix_lake, :duckdb_service,
   host: "localhost",
-  port: 6321,
+  # compose default; env-overridable so the native side-by-side stack
+  # (bin/dev-native.sh, :6322) can serve the test suite without Docker
+  port: String.to_integer(System.get_env("DUCKDB_PORT_TEST", "6321")),
   timeout: 5_000,
   memory_limit: "1GB"
+
+config :phoenix_lake, :s3,
+  endpoint: System.get_env("S3_ENDPOINT_TEST", "http://localhost:8333")
 
 config :oban, testing: :manual
 
