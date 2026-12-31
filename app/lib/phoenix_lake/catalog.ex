@@ -94,6 +94,63 @@ defmodule PhoenixLake.Catalog do
     Repo.delete(table)
   end
 
+  # -------------------------------------------------------------- file ledger
+  # Content-addressed idempotency for ingests (Batch A): a (database,
+  # table, sha256) may be loaded exactly once; claims are released when a
+  # load fails so retries and later re-posts can proceed.
+
+  alias PhoenixLake.Schemas.LoadedFile
+
+  def find_loaded_file(database, table, sha256) do
+    case Repo.get_by(LoadedFile,
+           database: database,
+           table_name: table,
+           content_sha256: sha256
+         ) do
+      nil -> {:error, :not_found}
+      claim -> {:ok, claim}
+    end
+  end
+
+  @doc """
+  Claim a file for loading. Race-safe: the unique index arbitrates.
+
+    * `:ok`            — claim acquired, proceed to load
+    * `{:reclaimed, _}`— the existing claim is OUR OWN job (Oban retry)
+    * `{:duplicate, other_job_id}` — another load already did this work
+  """
+  def claim_file(database, table, sha256, byte_size, job_id) do
+    %LoadedFile{}
+    |> LoadedFile.changeset(%{
+      database: database,
+      table_name: table,
+      content_sha256: sha256,
+      byte_size: byte_size,
+      job_id: job_id
+    })
+    |> Repo.insert()
+    |> case do
+      {:ok, _claim} ->
+        :ok
+
+      {:error, %Ecto.Changeset{}} ->
+        case find_loaded_file(database, table, sha256) do
+          {:ok, %{job_id: ^job_id}} -> {:reclaimed, job_id}
+          {:ok, %{job_id: other}} -> {:duplicate, other}
+          {:error, :not_found} -> :ok
+        end
+    end
+  end
+
+  @doc """
+  Release every claim held by a job — called when its load failed or was
+  cancelled, so the same content can be retried later.
+  """
+  def release_file_claims(job_id) do
+    Repo.delete_all(from l in LoadedFile, where: l.job_id == ^job_id)
+    :ok
+  end
+
   # ------------------------------------------------------------------ private
 
   defp database_id_by_name(name) do

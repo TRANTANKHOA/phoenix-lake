@@ -147,12 +147,15 @@ defmodule PhoenixLake.Jobs do
 
   @doc """
   Called by the ingest controller once the upload is durably staged: record
-  the source key and dispatch the Oban worker.
+  the source key and dispatch the Oban worker. `ledger` carries the
+  content fingerprint (sha256/byte_size) for the idempotency gate.
   """
-  def attach_source_and_dispatch(%Job{} = job, source_key) do
+  def attach_source_and_dispatch(%Job{} = job, source_key, ledger \\ %{}) do
+    args = Map.merge(%{"job_id" => job.id}, ledger)
+
     with {:ok, %Oban.Job{id: oban_id}} <-
            Oban.insert(
-             PhoenixLake.Workers.IngestWorker.new(%{"job_id" => job.id}),
+             PhoenixLake.Workers.IngestWorker.new(args),
              queue: :ingest
            ) do
       apply_update(job, %{source_key: source_key, oban_job_id: oban_id})

@@ -7,8 +7,7 @@ defmodule PhoenixLakeWeb.IngestController do
 
   use PhoenixLakeWeb, :controller
 
-  alias PhoenixLake.Jobs
-  alias PhoenixLake.S3
+  alias PhoenixLake.{Catalog, Jobs, S3}
   alias PhoenixLakeWeb.Plugs.Authorize
 
   action_fallback PhoenixLakeWeb.FallbackController
@@ -19,22 +18,40 @@ defmodule PhoenixLakeWeb.IngestController do
     table = params["table"]
 
     with :ok <- validate_table_name(table),
-         {:ok, job} <- Jobs.enqueue_ingest(table) do
-      key = S3.staging_key(job.id, filename)
-
-      with {:ok, body} <- File.read(path),
-           :ok <- S3.put_object(key, body),
-           {:ok, job} <- Jobs.attach_source_and_dispatch(job, key) do
-        conn
-        |> put_status(:accepted)
-        |> json(%{job_id: job.id, status: job.status, table: table})
-      else
-        {:error, reason} ->
-          Jobs.mark_failed(job, to_string(reason))
-
+         {:ok, body} <- File.read(path),
+         sha256 = content_sha256(body) do
+      # idempotency fast path: this exact content already landed in this
+      # table — skip staging entirely and reference the original job
+      case Catalog.find_loaded_file("landing", table, sha256) do
+        {:ok, %{job_id: original_id}} ->
           conn
-          |> put_status(:bad_gateway)
-          |> json(%{errors: %{detail: "staging failed: #{to_string(reason)}"}})
+          |> put_status(:accepted)
+          |> json(%{
+            job_id: original_id,
+            status: original_status(original_id),
+            table: table,
+            duplicate: true
+          })
+
+        {:error, :not_found} ->
+          with {:ok, job} <- Jobs.enqueue_ingest(table) do
+            key = S3.staging_key(job.id, filename)
+            ledger = %{"sha256" => sha256, "byte_size" => byte_size(body)}
+
+            with :ok <- S3.put_object(key, body),
+                 {:ok, job} <- Jobs.attach_source_and_dispatch(job, key, ledger) do
+              conn
+              |> put_status(:accepted)
+              |> json(%{job_id: job.id, status: job.status, table: table})
+            else
+              {:error, reason} ->
+                Jobs.mark_failed(job, to_string(reason))
+
+                conn
+                |> put_status(:bad_gateway)
+                |> json(%{errors: %{detail: "staging failed: #{to_string(reason)}"}})
+            end
+          end
       end
     end
   end
@@ -53,6 +70,17 @@ defmodule PhoenixLakeWeb.IngestController do
          :ok <- Authorize.authorize_job(conn.assigns[:current_user], job, :write),
          {:ok, job} <- Jobs.cancel(job) do
       json(conn, %{job_id: job.id, status: job.status})
+    end
+  end
+
+  defp content_sha256(body) do
+    :crypto.hash(:sha256, body) |> Base.encode16(case: :lower)
+  end
+
+  defp original_status(job_id) do
+    case Jobs.get(job_id) do
+      {:ok, %{status: status}} -> status
+      _ -> "succeed"
     end
   end
 

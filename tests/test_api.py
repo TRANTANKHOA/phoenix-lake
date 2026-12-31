@@ -1157,3 +1157,160 @@ class TestQueryGuard:
             assert any(j.get("database") == "reporting" for j in body["jobs"])
         finally:
             api("POST", f"/job/{jid}/cancel")
+
+
+class TestIngestHardening:
+    """Batch A — idempotent loads, auto-registration, additive evolution,
+    breaking-change rejection (SPEC-070..073). Each test builds its own
+    uniquely-named table so reruns never hit stale dedup claims."""
+
+    @staticmethod
+    def _parquet(table_spec, rows):
+        """table_spec: list of (name, pyarrow type). rows: list of tuples."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        cols = {
+            name: pa.array([r[i] for r in rows], type=ptype)
+            for i, (name, ptype) in enumerate(table_spec)
+        }
+        path = tempfile.mktemp(suffix=".parquet")
+        pq.write_table(pa.table(cols), path)
+        return path
+
+    @staticmethod
+    def _wait_job(job_id):
+        for _ in range(40):
+            s, b = api("GET", f"/job/{job_id}")
+            if b.get("status") in ("succeed", "failed", "cancelled"):
+                return b
+            time.sleep(1)
+        return {"status": "timeout"}
+
+    def test_duplicate_upload_is_noop(self):
+        # id: API-080
+        # SPEC-070: same content, same table -> 202 duplicate:true with
+        # the ORIGINAL job id; the table is not loaded twice
+        import uuid
+        table = "idem_" + uuid.uuid4().hex[:8]
+
+        path = self._parquet(
+            [("id", __import__("pyarrow").int64()), ("name", __import__("pyarrow").string())],
+            [(i, f"r{i}") for i in range(5)])
+        if path is None:
+            pytest.skip("pyarrow not installed")
+
+        with open(path, "rb") as f:
+            s1, b1 = api("POST", "/ingest", files={
+                "file": ("dup.parquet", f, "application/octet-stream")
+            }, data={"table": table})
+        assert s1 == 202
+        assert self._wait_job(b1["job_id"])["status"] == "succeed"
+
+        with open(path, "rb") as f:
+            s2, b2 = api("POST", "/ingest", files={
+                "file": ("dup.parquet", f, "application/octet-stream")
+            }, data={"table": table})
+        assert s2 == 202
+        assert b2.get("duplicate") is True
+        assert b2["job_id"] == b1["job_id"]
+
+        s, q = api("POST", "/query", json={
+            "database": "landing", "sql": f"SELECT count(*) AS n FROM landing.{table}",
+            "timeout_ms": 10000})
+        assert q["rows"] == [[5]]
+
+    def test_first_ingest_auto_registers(self):
+        # id: API-081
+        # SPEC-071: the ingest IS the registration event — catalog row
+        # with live columns, row_count, snapshot_id
+        import uuid
+        import pyarrow as pa
+        table = "auto_" + uuid.uuid4().hex[:8]
+
+        path = self._parquet(
+            [("id", pa.int64()), ("label", pa.string())],
+            [(i, f"L{i}") for i in range(7)])
+        with open(path, "rb") as f:
+            s, b = api("POST", "/ingest", files={
+                "file": ("auto.parquet", f, "application/octet-stream")
+            }, data={"table": table})
+        assert s == 202
+        assert self._wait_job(b["job_id"])["status"] == "succeed"
+
+        s, t = api("GET", f"/table/landing/{table}")
+        assert s == 200
+        assert [c["name"] for c in t["columns"]] == ["id", "label"]
+        assert all(c["type"] for c in t["columns"])
+        assert t["row_count"] == 7
+        assert t["snapshot_id"] is not None
+
+    def test_additive_evolution_appends(self):
+        # id: API-082
+        # SPEC-072: new columns ALTER-ADD, rows append, registry follows
+        import uuid
+        import pyarrow as pa
+        table = "evo_" + uuid.uuid4().hex[:8]
+
+        base = self._parquet(
+            [("id", pa.int64()), ("name", pa.string())],
+            [(i, f"n{i}") for i in range(5)])
+        with open(base, "rb") as f:
+            s, b = api("POST", "/ingest", files={
+                "file": ("v1.parquet", f, "application/octet-stream")
+            }, data={"table": table})
+        assert self._wait_job(b["job_id"])["status"] == "succeed"
+
+        evolved = self._parquet(
+            [("id", pa.int64()), ("name", pa.string()), ("score", pa.float64())],
+            [(5 + i, f"n{5+i}", float(i)) for i in range(5)])
+        with open(evolved, "rb") as f:
+            s, b = api("POST", "/ingest", files={
+                "file": ("v2.parquet", f, "application/octet-stream")
+            }, data={"table": table})
+        assert s == 202
+        assert self._wait_job(b["job_id"])["status"] == "succeed"
+
+        s, t = api("GET", f"/table/landing/{table}")
+        assert [c["name"] for c in t["columns"]] == ["id", "name", "score"]
+        assert t["row_count"] == 10
+        s, q = api("POST", "/query", json={
+            "database": "landing",
+            "sql": f"SELECT count(*), count(score) FROM landing.{table}",
+            "timeout_ms": 10000})
+        assert q["rows"] == [[10, 5]]
+
+    def test_breaking_schema_rejected(self):
+        # id: API-083
+        # SPEC-073: dropped column / type change fails loudly BEFORE
+        # any write — the table is untouched
+        import uuid
+        import pyarrow as pa
+        table = "brk_" + uuid.uuid4().hex[:8]
+
+        base = self._parquet(
+            [("id", pa.int64()), ("name", pa.string()), ("score", pa.float64())],
+            [(i, f"n{i}", float(i)) for i in range(5)])
+        with open(base, "rb") as f:
+            s, b = api("POST", "/ingest", files={
+                "file": ("v1.parquet", f, "application/octet-stream")
+            }, data={"table": table})
+        assert self._wait_job(b["job_id"])["status"] == "succeed"
+
+        # drops `score` AND changes id's type
+        breaking = self._parquet(
+            [("id", pa.string()), ("name", pa.string())],
+            [(f"s{i}", f"n{i}") for i in range(3)])
+        with open(breaking, "rb") as f:
+            s, b = api("POST", "/ingest", files={
+                "file": ("v3.parquet", f, "application/octet-stream")
+            }, data={"table": table})
+        assert s == 202
+        final = self._wait_job(b["job_id"])
+        assert final["status"] == "failed"
+        assert "incompatible schema" in final["error"]
+
+        s, q = api("POST", "/query", json={
+            "database": "landing", "sql": f"SELECT count(*) FROM landing.{table}",
+            "timeout_ms": 10000})
+        assert q["rows"] == [[5]]

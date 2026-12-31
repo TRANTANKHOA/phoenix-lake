@@ -358,6 +358,15 @@ def seed_table(base, token, name, arrow_table):
         if final != "succeed":
             print(f"  {name}: ingest ended {final}")
             return False
+
+        # Batch A: a successful ingest AUTO-REGISTERS the table (with live
+        # schema, row_count, snapshot_id) — our manual registration is
+        # only the fallback for stacks predating that
+        status, body = api(base, token, "GET", f"/table/{DATABASE}/{name}")
+        if status == 200:
+            print(f"  {name}: auto-registered (row_count={body.get('row_count')}) — done")
+            return True
+
         cols = duckdb_columns(base, token, name)
 
     if not cols:

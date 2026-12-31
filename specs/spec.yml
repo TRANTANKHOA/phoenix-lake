@@ -1236,3 +1236,81 @@ specs:
       - Execution serializes at the data plane (single DuckDB connection), not in the app — wall time tracks the sum of engine times with flat per-query engine times
     tests:
       - tests/test_api.py#API-079
+
+  - id: SPEC-070
+    title: "Re-delivery of an already-loaded file is a no-op, not a double load"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    given: |
+      A Parquet file whose content (sha256) has already been loaded
+      into a table by a previous successful ingest
+    when: |
+      A client posts the same file to /ingest for the same table
+    then:
+      - Responds 202 with duplicate: true and the ORIGINAL job id — no new job is staged or run
+      - The table's row count is unchanged
+      - A load that fails or is cancelled releases its claim, so retries and later re-posts are never false-duplicates
+    tests:
+      - tests/test_api.py#API-080
+
+  - id: SPEC-071
+    title: "First ingest auto-registers the table in the catalog"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    given: |
+      A Parquet file ingested into a table with no catalog row
+    when: |
+      The ingest job completes successfully
+    then:
+      - GET /table for the new table responds 200 with the live schema (columns with duckdb types)
+      - row_count reflects the data plane and snapshot_id carries the current DuckLake snapshot
+      - The catalog can no longer drift from the data plane (ingest is the registration event)
+    tests:
+      - tests/test_api.py#API-081
+
+  - id: SPEC-072
+    title: "Additive schema evolution appends seamlessly"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    given: |
+      A table loaded by a previous ingest, and a new Parquet file that
+      contains every existing column with identical types plus one or
+      more NEW columns
+    when: |
+      A client posts the evolved file to /ingest for that table
+    then:
+      - The load succeeds: new columns are ALTER-ADDed and the rows append with an explicit column mapping
+      - The catalog registry follows the live schema (new column visible via GET /table) with an advanced snapshot id
+    tests:
+      - tests/test_api.py#API-082
+
+  - id: SPEC-073
+    title: "Breaking schema changes are rejected at the door"
+    type: constraint
+    aspect: ingest
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    given: |
+      A table loaded by a previous ingest, and a new Parquet file that
+      drops an existing column or changes a column's type
+    when: |
+      A client posts the incompatible file to /ingest for that table
+    then:
+      - The job fails BEFORE any write with a precise diff ("incompatible schema", naming the dropped/changed columns)
+      - The table and its row count are unchanged — landing stays clean
+    tests:
+      - tests/test_api.py#API-083

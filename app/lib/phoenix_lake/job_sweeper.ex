@@ -34,8 +34,14 @@ defmodule PhoenixLake.JobSweeper do
 
   defp sweep do
     case Jobs.sweep_stale(@stale_after_min) do
-      [] -> :ok
-      ids -> Logger.info("swept #{length(ids)} stale job(s): #{inspect(ids)}")
+      [] ->
+        :ok
+
+      ids ->
+        # a reaped job can no longer finish loading its content — release
+        # the file claims it held so re-posts aren't false-duplicates
+        Enum.each(ids, &PhoenixLake.Catalog.release_file_claims/1)
+        Logger.info("swept #{length(ids)} stale job(s): #{inspect(ids)}")
     end
   end
 end

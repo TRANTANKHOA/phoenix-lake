@@ -63,6 +63,28 @@ plane.
 Consumers: dashboards and the API surface results; downstream products read
 published snapshots.
 
+### Ingest idempotency and evolution (as built)
+
+The ingest pipeline is content-addressed and self-registering:
+
+- **Idempotent loads** — every upload carries a sha256 fingerprint; a
+  (landing, table, sha256) may load exactly once. Re-delivery of the same
+  file is acknowledged as a `duplicate` of the original job — no staging,
+  no second load. Claims are released when a load fails, is cancelled,
+  crashes mid-run, or is reaped by the sweeper, so failures never poison
+  future re-posts.
+- **Auto-registration** — the first successful load IS the registration
+  event: the catalog row is created from the live DuckDB schema with the
+  true row count and the current DuckLake snapshot id. The catalog can no
+  longer drift from the data plane (the "queryable but unregistered"
+  trap is structural now).
+- **Additive-only evolution** — later files may ADD columns (ALTER ADD
+  COLUMN plus an explicit-column INSERT; the registry follows the live
+  schema). Files that DROP columns or change a column's type fail
+  before any write with a precise schema diff — landing stays clean.
+  Dropping or retyping columns is an explicit migration, never a silent
+  side effect of a file arriving.
+
 ## Application architecture
 
 **Phoenix (control plane)**
