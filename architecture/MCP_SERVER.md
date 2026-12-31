@@ -27,7 +27,9 @@ uses. No parallel permission model, no second query path.
 | `list_tables` | `database` | tables + row counts + column summaries (metadata only) | read grant on database |
 | `describe_table` | `database`, `table` | full column schema (name/type/nullable) | read grant on database |
 | `table_stats` | `database`, `table` | live row count + per-column type/null count, computed against DuckDB (not the registry — honest for unregistered tables) | read grant on database |
-| `query` | `sql`, `database`, `row_limit?` | executes read-only; returns text rows (see limits) | read grant on database |
+| `list_snapshots` | `database`, `row_limit?` | DuckLake snapshot history: id, commit time, tables touched; time-travel via query with `AT (VERSION => n)` | read grant on database |
+| `query` | `sql`, `database`, `row_limit?` | executes read-only; returns text rows (see limits); `AT (VERSION => n)` time-travel syntax accepted | read grant on database |
+| `query_explain` | `sql`, `database` | the query plan without executing; runtime stats via query with `EXPLAIN ANALYZE SELECT ...` | read grant on database |
 | `get_job` | `job_id` | status/result summary for a job by id | read grant on the job's database (same rule as REST /v1/job) |
 | `list_jobs` | `status?`, `kind?`, `database?`, `limit?` | recent jobs scoped to databases the caller can read | read grant (scoped listing, SPEC-062 rule) |
 
@@ -44,6 +46,12 @@ says we want them.
   for this — it would break lake reads entirely, since DuckLake fetches
   Parquet over S3. Belt: the MCP path always sends `read_only: true`,
   and it rides through the async flip in the Oban args.
+  Two payload-classification hardenings (dogfood finding, 2026-12-31,
+  verified live before the fix): DuckDB **executes the statement behind
+  `EXPLAIN ANALYZE`** — the explained payload is classified like any
+  other statement, so `EXPLAIN ANALYZE DELETE` is rejected instead of
+  deleting rows; and `EXECUTE` is write-class, so a `PREPARE`d write
+  cannot be run on the shared connection.
 - **Row caps:** `row_limit` defaults 200, hard cap 1_000. Beyond the cap
   the response is truncated with an explicit notice row and the exact
   total (`row_count` from the engine). Full results stay retrievable via

@@ -47,16 +47,33 @@ defmodule PhoenixLake.MCP.Server do
        input_schema: %{database: {:required, :string}, table: {:required, :string}},
        annotations: %{read_only: true}
      )
+     |> register_tool("list_snapshots",
+       description:
+         "Lake snapshot history for a database: snapshot_id, commit time and the tables " <>
+           "each commit touched. Time-travel with the query tool: " <>
+           "SELECT ... FROM t AT (VERSION => snapshot_id).",
+       input_schema: %{database: {:required, :string}, row_limit: :integer},
+       annotations: %{read_only: true}
+     )
      |> register_tool("query",
        description:
          "Run a read-only SQL query against a lakehouse database. " <>
            "Returns at most row_limit rows (default 200, max 1000) with 4KB per-cell truncation; " <>
-           "long queries flip to an async job you poll with get_job.",
+           "long queries flip to an async job you poll with get_job. " <>
+           "Time travel: append AT (VERSION => snapshot_id) to a table — ids from list_snapshots.",
        input_schema: %{
          sql: {:required, :string},
          database: {:required, :string},
          row_limit: :integer
        },
+       annotations: %{read_only: true}
+     )
+     |> register_tool("query_explain",
+       description:
+         "EXPLAIN a read-only SELECT: the query plan without executing it. " <>
+           "For runtime statistics use the query tool with EXPLAIN ANALYZE SELECT ... " <>
+           "(executes the statement; writes behind it stay rejected).",
+       input_schema: %{sql: {:required, :string}, database: {:required, :string}},
        annotations: %{read_only: true}
      )
      |> register_tool("get_job",
@@ -89,8 +106,14 @@ defmodule PhoenixLake.MCP.Server do
   def handle_tool_call("table_stats", args, frame),
     do: reply(Tools.table_stats(args, user(frame)), frame)
 
+  def handle_tool_call("list_snapshots", args, frame),
+    do: reply(Tools.list_snapshots(args, user(frame)), frame)
+
   def handle_tool_call("query", args, frame),
     do: reply(Tools.query(args, user(frame)), frame)
+
+  def handle_tool_call("query_explain", args, frame),
+    do: reply(Tools.query_explain(args, user(frame)), frame)
 
   def handle_tool_call("get_job", args, frame),
     do: reply(Tools.get_job(args, user(frame)), frame)

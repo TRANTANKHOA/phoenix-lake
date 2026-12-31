@@ -42,12 +42,14 @@ struct QueryBody {
 
 /// Statements a read-only caller must never reach. DuckDB verbs only;
 /// SELECT/SHOW/DESCRIBE/EXPLAIN/WITH/PREPARE/VALUES are allowed
-/// (WITH is re-checked for write payloads in `read_only_violation`).
+/// (WITH is re-checked for write payloads in `read_only_violation`;
+/// EXPLAIN's payload is classified the same way; PREPARE can't execute
+/// without EXECUTE, which is write-class).
 const WRITE_CLASS: &[&str] = &[
     "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "TRUNCATE", "CREATE", "DROP", "ALTER",
     "COPY", "ATTACH", "DETACH", "EXPORT", "IMPORT_DATABASE", "INSTALL", "LOAD", "PRAGMA", "SET",
     "RESET", "USE", "BEGIN", "COMMIT", "ROLLBACK", "ABORT", "VACUUM", "CHECKPOINT", "CALL",
-    "GRANT", "REVOKE", "DENY",
+    "GRANT", "REVOKE", "DENY", "EXECUTE",
 ];
 
 /// Defense-in-depth for the MCP query tool. Not a SQL parser: first
@@ -66,10 +68,35 @@ fn read_only_violation(sql: &str) -> Option<String> {
         return Some("multiple statements are not allowed in read-only mode".into());
     }
 
-    let upper = trimmed.to_uppercase();
+    // DuckDB EXECUTES the statement behind EXPLAIN ANALYZE (verified
+    // live: EXPLAIN ANALYZE DELETE deleted rows through this gate), so
+    // the explained payload is classified like any other statement.
+    // Plain EXPLAIN of a write is rejected with it — a read-only caller
+    // has nothing legitimate to plan there.
+    let mut payload = trimmed;
+    let mut prefix = "";
+    loop {
+        let upper = payload.to_uppercase();
+        let first = upper.split_whitespace().next().unwrap_or_default();
+        if first == "EXPLAIN" || (first == "ANALYZE" && !prefix.is_empty()) {
+            prefix = if first == "ANALYZE" { "EXPLAIN ANALYZE" } else { "EXPLAIN" };
+            payload = skip_first_token(payload);
+            continue;
+        }
+        break;
+    }
+
+    let upper = payload.to_uppercase();
     let first = upper.split_whitespace().next().unwrap_or_default();
+    if first.is_empty() {
+        return Some("empty statement".into());
+    }
     if WRITE_CLASS.contains(&first) {
-        return Some(format!("write statement '{first}' is not allowed in read-only mode"));
+        return Some(if prefix.is_empty() {
+            format!("write statement '{first}' is not allowed in read-only mode")
+        } else {
+            format!("write statement '{first}' behind {prefix} is not allowed in read-only mode")
+        });
     }
     // `WITH ... INSERT/UPDATE/DELETE/...` hides the verb behind a CTE —
     // word-boundary scan of the whole statement (may over-reject a
@@ -78,11 +105,19 @@ fn read_only_violation(sql: &str) -> Option<String> {
     if first == "WITH" {
         for verb in ["INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "CREATE", "DROP"] {
             if contains_word(&upper, verb) {
-                return Some(format!("write statement '{verb}' is not allowed in read-only mode"));
+                return Some(if prefix.is_empty() {
+                    format!("write statement '{verb}' is not allowed in read-only mode")
+                } else {
+                    format!("write statement '{verb}' behind {prefix} is not allowed in read-only mode")
+                });
             }
         }
     }
     None
+}
+
+fn skip_first_token(s: &str) -> &str {
+    s.trim_start().splitn(2, char::is_whitespace).nth(1).unwrap_or("").trim_start()
 }
 
 fn contains_word(haystack: &str, needle: &str) -> bool {
@@ -339,6 +374,40 @@ mod tests {
         .is_some());
         // a column literally named `created` must not trip the WITH scan
         assert!(read_only_violation("WITH d AS (SELECT created FROM t) SELECT * FROM d").is_none());
+    }
+
+    #[test]
+    fn explain_select_is_allowed() {
+        assert!(read_only_violation("EXPLAIN SELECT count(*) FROM landing.payments").is_none());
+        assert!(read_only_violation("explain analyze select 42").is_none());
+        assert!(read_only_violation("EXPLAIN WITH d AS (SELECT 1) SELECT * FROM d").is_none());
+    }
+
+    #[test]
+    fn explain_hidden_writes_are_rejected() {
+        // EXPLAIN ANALYZE EXECUTES the payload — verified live that this
+        // deleted rows through the gate before the payload was classified
+        for sql in [
+            "EXPLAIN ANALYZE DELETE FROM landing.payments",
+            "EXPLAIN DELETE FROM landing.payments",
+            "explain analyze update t set x = 1",
+            "EXPLAIN ANALYZE WITH d AS (SELECT 1) DELETE FROM t",
+            "EXPLAIN EXPLAIN ANALYZE INSERT INTO t VALUES (1)",
+        ] {
+            assert!(
+                read_only_violation(sql).is_some(),
+                "should reject: {sql}"
+            );
+        }
+    }
+
+    #[test]
+    fn execute_is_rejected() {
+        // PREPARE can't execute anything by itself, but EXECUTE runs a
+        // prepared statement on the shared connection — write-class
+        assert!(read_only_violation("EXECUTE prep_1").is_some());
+        assert!(read_only_violation("execute prep_1(1)").is_some());
+        assert!(read_only_violation("PREPARE p AS SELECT 1").is_none());
     }
 
     #[test]

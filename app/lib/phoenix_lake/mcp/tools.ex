@@ -133,6 +133,46 @@ defmodule PhoenixLake.MCP.Tools do
 
   def table_stats(_args, _user), do: {:error, "both 'database' and 'table' are required"}
 
+  @doc """
+  Lake snapshot history for a database — snapshot_id, commit time and
+  which tables each commit touched, straight from the DuckLake catalog.
+  Pair with query for time travel: `FROM t AT (VERSION => n)` is plain
+  SELECT syntax the query tool already accepts.
+  """
+  def list_snapshots(args, user) when is_map(args) do
+    database = arg(args, :database)
+    row_limit = clamp_row_limit(arg(args, :row_limit))
+
+    with :ok <- require_user(user),
+         :ok <- require_read(user, database),
+         {:ok, _db} <- fetch_database(database) do
+      # fetch_database validates the name against the catalog before it
+      # is interpolated into the table-function argument
+      sql = """
+      SELECT snapshot_id, snapshot_time, schema_version, changes
+      FROM ducklake_snapshots('#{database}')
+      ORDER BY snapshot_id
+      """
+
+      case DuckdbClient.run_query(sql, @sync_budget_ms, database, read_only: true) do
+        {:ok, result} ->
+          snapshots =
+            shape_result(result, row_limit).rows
+            |> Enum.map(&shape_snapshot/1)
+
+          {:ok, %{database: database, snapshots: snapshots}}
+
+        {:error, :timeout} ->
+          {:error, "snapshot listing exceeded the #{@sync_budget_ms}ms sync budget"}
+
+        {:error, reason} ->
+          {:error, to_string(reason)}
+      end
+    end
+  end
+
+  def list_snapshots(_args, _user), do: {:error, "'database' is required"}
+
   # ------------------------------------------------------------- query tools
 
   @doc """
@@ -167,6 +207,38 @@ defmodule PhoenixLake.MCP.Tools do
   end
 
   def query(_args, _user), do: {:error, "'sql' and 'database' are required"}
+
+  @doc """
+  Query plan for a read-only SELECT, without executing it. For runtime
+  statistics use the query tool with `EXPLAIN ANALYZE SELECT ...` —
+  that executes the statement, and the data-plane guard classifies the
+  explained payload so writes behind it are still rejected.
+  """
+  def query_explain(args, user) when is_map(args) do
+    sql = arg(args, :sql)
+    database = arg(args, :database)
+
+    with :ok <- require_user(user),
+         :ok <- require_read(user, database),
+         :ok <- require_sql(sql),
+         :ok <- reject_cross_database(sql, database) do
+      case DuckdbClient.run_query("EXPLAIN #{sql}", @sync_budget_ms, database, read_only: true) do
+        {:ok, result} ->
+          {:ok, shape_result(result, @row_limit_default)}
+
+        {:error, {:read_only, message}} ->
+          {:error, "rejected by read-only guard: #{message}"}
+
+        {:error, :timeout} ->
+          {:error, "planning exceeded the #{@sync_budget_ms}ms sync budget"}
+
+        {:error, reason} ->
+          {:error, to_string(reason)}
+      end
+    end
+  end
+
+  def query_explain(_args, _user), do: {:error, "'sql' and 'database' are required"}
 
   # -------------------------------------------------------------- job tools
 
@@ -377,6 +449,49 @@ defmodule PhoenixLake.MCP.Tools do
   end
 
   defp escape(name), do: String.replace(name, "\"", "\"\"")
+
+  # ------------------------------------------------------------- snapshots
+
+  # a snapshot row as the engine returns it: [id, micros, schema_version,
+  # changes] — changes is DuckLake's commit summary stringified by the
+  # service's JSON encoder; the table names in it are the useful part
+  @changes_table ~r/Text\("main\.([a-zA-Z0-9_]+)"\)/s
+
+  defp shape_snapshot([id, time, schema_version, changes]) do
+    %{
+      snapshot_id: id,
+      committed_at: micros_to_iso(time),
+      schema_version: schema_version,
+      tables_touched: touched_tables(changes),
+      changes: cap_cell(changes)
+    }
+  end
+
+  defp shape_snapshot(row), do: row
+
+  defp touched_tables(changes) when is_binary(changes) do
+    @changes_table
+    |> Regex.scan(changes, capture: :all_but_first)
+    |> List.flatten()
+    |> Enum.uniq()
+  end
+
+  defp touched_tables(_), do: []
+
+  # ducklake snapshot_time is microseconds since the epoch; the service
+  # JSON-encodes it as an integer (or its string form)
+  defp micros_to_iso(micros) when is_integer(micros) do
+    DateTime.from_unix!(micros, :microsecond) |> DateTime.to_iso8601()
+  end
+
+  defp micros_to_iso(micros) when is_binary(micros) do
+    case Integer.parse(micros) do
+      {n, _} -> micros_to_iso(n)
+      :error -> micros
+    end
+  end
+
+  defp micros_to_iso(other), do: other
 
   defp require_sql(sql) when is_binary(sql) and sql != "", do: :ok
   defp require_sql(_), do: {:error, "'sql' must be a non-empty string"}

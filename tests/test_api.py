@@ -693,7 +693,7 @@ class TestMCP:
         status, body = mcp_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = {t["name"] for t in body["result"]["tools"]}
         assert names == {"list_databases", "list_tables", "describe_table", "table_stats",
-                         "query", "get_job", "list_jobs"}
+                         "list_snapshots", "query", "query_explain", "get_job", "list_jobs"}
         assert all(t["annotations"]["read_only"] for t in body["result"]["tools"])
 
     def test_list_databases(self):
@@ -939,6 +939,74 @@ class TestMCP:
         status, body = mcp_tool("table_stats", {"database": "landing", "table": 'x" OR 1=1 --'})
         assert body["result"]["isError"] is True
         assert "plain identifier" in body["result"]["content"][0]["text"]
+
+    def test_list_snapshots_and_time_travel(self):
+        # id: API-075
+        # SPEC-066: snapshot history from the DuckLake catalog, then
+        # time-travel to the commit that created payments via plain
+        # query syntax
+        status, body = mcp_tool("list_snapshots", {"database": "landing"})
+        data = tool_text(body)
+        ids = [s["snapshot_id"] for s in data["snapshots"]]
+        assert ids[0] == 0                      # catalog creation
+        assert ids == sorted(ids)
+        assert all("T" in s["committed_at"] for s in data["snapshots"])
+
+        payments_snap = next(s["snapshot_id"] for s in data["snapshots"]
+                             if "payments" in s["tables_touched"])
+        status, body = mcp_tool("query", {"sql": "SELECT count(*) AS n FROM landing.payments",
+                                          "database": "landing"})
+        now = tool_text(body)["rows"][0][0]
+        status, body = mcp_tool("query", {
+            "sql": f"SELECT count(*) AS n FROM landing.payments AT (VERSION => {payments_snap})",
+            "database": "landing"})
+        assert tool_text(body)["rows"][0][0] == now
+
+    def test_explain_analyze_write_is_rejected(self):
+        # id: API-076
+        # SPEC-055 companion: DuckDB EXECUTES the statement behind
+        # EXPLAIN ANALYZE — the data-plane guard classifies the payload,
+        # so a DELETE hidden there is rejected and rows survive
+        import pyarrow as pa, pyarrow.parquet as pq, tempfile, uuid
+        tname = f"t_ea_guard_{uuid.uuid4().hex[:10]}"
+        table = pa.table({"id": pa.array([1, 2, 3], type=pa.int64())})
+        path = tempfile.mktemp(suffix=".parquet")
+        pq.write_table(table, path)
+        with open(path, "rb") as f:
+            s, b = api("POST", "/ingest", files={"file": ("ea.parquet", f, "application/octet-stream")},
+                       data={"table": tname})
+        os.unlink(path)
+        for _ in range(30):
+            s2, b2 = api("GET", f"/ingest/{b['job_id']}")
+            if b2.get("status") in ("succeed", "failed"):
+                break
+            time.sleep(1)
+        assert b2.get("status") == "succeed"
+
+        status, body = mcp_tool("query", {
+            "sql": f"EXPLAIN ANALYZE DELETE FROM landing.{tname}", "database": "landing"})
+        assert body["result"]["isError"] is True
+        assert "behind EXPLAIN ANALYZE" in body["result"]["content"][0]["text"]
+
+        status, body = mcp_tool("query", {"sql": f"SELECT count(*) AS n FROM landing.{tname}",
+                                          "database": "landing"})
+        assert tool_text(body)["rows"][0][0] == 3      # nothing was executed
+
+    def test_query_explain_returns_plan(self):
+        # id: API-077
+        # SPEC-067: the plan without executing; inner SQL obeys the
+        # same cross-database rule as query
+        status, body = mcp_tool("query_explain", {
+            "sql": "SELECT count(*) FROM landing.payments WHERE amount > 100",
+            "database": "landing"})
+        data = tool_text(body)
+        assert [r[0] for r in data["rows"]] == ["physical_plan"]
+
+        status, body = mcp_tool("query_explain", {
+            "sql": "SELECT * FROM landing.payments p JOIN refining.x r ON 1=1",
+            "database": "landing"})
+        assert body["result"]["isError"] is True
+        assert "outside the granted" in body["result"]["content"][0]["text"]
 
 
 class TestQueryGuard:
