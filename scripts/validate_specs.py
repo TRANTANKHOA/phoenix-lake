@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 # Vendored from TRANTANKHOA/agent-dotfiles skills/spec-driven/cli.py (spec-driven v1,
-# vendored 2026-12-01 for phoenix-lake (re-vendored 2026-12-31 from agent-dotfiles f2231c7
-# — --home/--source originated here and were upstreamed); test anchors are `# id: API-NNN` comments
-# in tests/test_api.py). Re-vendor on upstream format changes; the YAML subset
-# contract in the docstring is stable. CI runs: python3 scripts/validate_specs.py
-# --root . validate and python3 scripts/check_spec_coverage.py
+# re-vendored 2026-12-31: canonical status vocabulary — validate enforces membership,
+# renderer styles every family incl. quarantined (violet) and info (teal)).
 """Lifecycle CLI for spec-driven development: specs/spec.yml per project.
 
 Specs are hierarchical Given/When/Then behaviors in a strict YAML subset:
@@ -206,6 +203,30 @@ def gwt(v, what, sid):
     return [str(x).strip() for x in vals if str(x).strip()]
 
 
+# Canonical status vocabulary: the union of every adopting repo's workflow,
+# in lifecycle order. Value = renderer colour family (draft=gray, partial=
+# amber, verified=green, implemented=blue, open-defect=red, quarantined=
+# violet, info=teal for documentation-only specs). `validate` requires every
+# spec's attributes.status to be one of these; render styles pills/badges
+# through the same map so the vocabulary and its colours cannot diverge.
+STATUS_FAMILY = {
+    "draft": "st-draft",
+    "test-first": "st-partial",
+    "implemented": "st-implemented",
+    "partial": "st-partial",
+    "blocked-ui": "st-partial",
+    "conditional": "st-partial",
+    "verified": "st-verified",
+    "documented": "st-info",
+    "informational": "st-info",
+    "quarantined": "st-quarantined",
+    "latent-defect": "st-open-defect",
+    "open-defect": "st-open-defect",
+    "known-fail": "st-open-defect",
+}
+STATUS_LIST = " | ".join(STATUS_FAMILY)
+
+
 def validate(doc, root):
     specs, by_id, fails = doc["specs"], {}, []
 
@@ -224,6 +245,13 @@ def validate(doc, root):
                 fails.append(str(e))
         if s.get("attributes") is not None and not isinstance(s["attributes"], dict):
             fails.append(f"{sid}: `attributes` must be a mapping")
+        attrs = s.get("attributes")
+        if isinstance(attrs, dict):
+            st = attrs.get("status")
+            if st is None:
+                fails.append(f"{sid}: attributes.status is required (pick: {STATUS_LIST})")
+            elif str(st).strip().lower() not in STATUS_FAMILY:
+                fails.append(f"{sid}: unknown status `{st}` (pick: {STATUS_LIST})")
         if s.get("tests") is not None:
             if not isinstance(s["tests"], list):
                 fails.append(f"{sid}: `tests` must be a list")
@@ -387,16 +415,7 @@ def cmd_render(a):
     e = html.escape
 
     def status_cls(v):
-        k = str(v).lower()
-        if k == "verified":
-            return "st-verified"
-        if k == "implemented":
-            return "st-implemented"
-        if k in ("partial", "blocked-ui"):
-            return "st-partial"
-        if k in ("open-defect", "latent-defect"):
-            return "st-open-defect"
-        return "st-draft"
+        return STATUS_FAMILY.get(str(v).strip().lower(), "st-draft")
 
     by_status, by_type = {}, {}
     payload = []
@@ -431,6 +450,7 @@ def cmd_render(a):
                 .replace("__NOW__", now)
                 .replace("__HOME__", home)
                 .replace("__SOURCE__", e(source))
+                .replace("__STATUS_FAMILY__", json.dumps(STATUS_FAMILY))
                 .replace("__PAYLOAD__", body_json))
     out.write_text(html_out)
     print(f"rendered {len(doc['specs'])} specs -> {out}")
@@ -449,6 +469,7 @@ TEMPLATE = """<!DOCTYPE html>
     --shadow:0 1px 3px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.05);
     --ok-bg:#c6f6d5; --ok-tx:#22543d; --impl-bg:#bee3f8; --impl-tx:#2a4365;
     --warn-bg:#feebc8; --warn-tx:#744210; --bad-bg:#fed7d7; --bad-tx:#742a2a;
+    --quar-bg:#e9d8fd; --quar-tx:#44337a; --info-bg:#b2f5ea; --info-tx:#234e52;
     --gray-bg:#e2e8f0; --gray-tx:#4a5568;
     --c-given:#3182ce; --c-when:#d69e2e; --c-then:#38a169; }
   html[data-theme="dark"] { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --faint:#64748b;
@@ -456,6 +477,7 @@ TEMPLATE = """<!DOCTYPE html>
     --shadow:0 1px 3px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.35);
     --ok-bg:rgba(72,187,120,.16); --ok-tx:#68d391; --impl-bg:rgba(99,179,237,.16); --impl-tx:#90cdf4;
     --warn-bg:rgba(237,137,54,.16); --warn-tx:#f6ad55; --bad-bg:rgba(245,101,101,.16); --bad-tx:#fc8181;
+    --quar-bg:rgba(159,122,234,.16); --quar-tx:#b794f4; --info-bg:rgba(56,178,172,.16); --info-tx:#76e4d7;
     --gray-bg:rgba(160,174,192,.14); --gray-tx:#a0aec0;
     --c-given:#63b3ed; --c-when:#f6ad55; --c-then:#68d391; }
   html { background: var(--bg); }
@@ -472,6 +494,8 @@ TEMPLATE = """<!DOCTYPE html>
   .st-implemented { background: var(--impl-bg); color: var(--impl-tx); }
   .st-partial { background: var(--warn-bg); color: var(--warn-tx); }
   .st-open-defect { background: var(--bad-bg); color: var(--bad-tx); }
+  .st-quarantined { background: var(--quar-bg); color: var(--quar-tx); }
+  .st-info { background: var(--info-bg); color: var(--info-tx); }
   .st-draft { background: var(--gray-bg); color: var(--gray-tx); }
   .spec { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
     padding: 14px 16px; margin: 12px 0; box-shadow: var(--shadow);
@@ -496,10 +520,11 @@ TEMPLATE = """<!DOCTYPE html>
   .b-aspect { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
   .badge.b-st-verified { background: var(--ok-bg); color: var(--ok-tx); }
   .badge.b-st-implemented { background: var(--impl-bg); color: var(--impl-tx); }
-  .badge.b-st-partial, .badge.b-st-blocked-ui { background: var(--warn-bg); color: var(--warn-tx); }
-  .badge.b-st-open-defect, .badge.b-st-latent-defect { background: var(--bad-bg); color: var(--bad-tx); }
-  .badge.b-st-draft, .badge.b-st-documented, .badge.b-st-informational,
-  .badge.b-st-conditional, .badge.b-st-unset { background: var(--gray-bg); color: var(--gray-tx); }
+  .badge.b-st-partial { background: var(--warn-bg); color: var(--warn-tx); }
+  .badge.b-st-open-defect { background: var(--bad-bg); color: var(--bad-tx); }
+  .badge.b-st-quarantined { background: var(--quar-bg); color: var(--quar-tx); }
+  .badge.b-st-info { background: var(--info-bg); color: var(--info-tx); }
+  .badge.b-st-draft { background: var(--gray-bg); color: var(--gray-tx); }
   .parent-chip, .kids-chip { font-size: 0.74rem; background: var(--gray-bg); color: var(--gray-tx);
     border-radius: 5px; padding: 1px 8px; white-space: nowrap; }
   .parent-chip a { color: var(--accent); text-decoration: none; }
@@ -559,14 +584,8 @@ const SPECS = __PAYLOAD__;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kidsOf = {};
 SPECS.forEach(s => { const p = s.parent || null; (kidsOf[p] = kidsOf[p] || []).push(s); });
-const stCls = v => {
-  const k = String(v).toLowerCase();
-  if (k === 'verified') return 'b-st-verified';
-  if (k === 'implemented') return 'b-st-implemented';
-  if (k === 'partial' || k === 'blocked-ui') return 'b-st-partial';
-  if (k === 'open-defect' || k === 'latent-defect') return 'b-st-open-defect';
-  return 'b-st-draft';
-};
+const ST_FAMILY = __STATUS_FAMILY__;
+const stCls = v => 'b-' + (ST_FAMILY[String(v).trim().toLowerCase()] || 'st-draft');
 function cardEl(s) {
   const kids = kidsOf[s.id] || [];
   const el = document.createElement('section');

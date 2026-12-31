@@ -10,6 +10,7 @@
     --shadow:0 1px 3px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.05);
     --ok-bg:#c6f6d5; --ok-tx:#22543d; --impl-bg:#bee3f8; --impl-tx:#2a4365;
     --warn-bg:#feebc8; --warn-tx:#744210; --bad-bg:#fed7d7; --bad-tx:#742a2a;
+    --quar-bg:#e9d8fd; --quar-tx:#44337a; --info-bg:#b2f5ea; --info-tx:#234e52;
     --gray-bg:#e2e8f0; --gray-tx:#4a5568;
     --c-given:#3182ce; --c-when:#d69e2e; --c-then:#38a169; }
   html[data-theme="dark"] { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --faint:#64748b;
@@ -17,6 +18,7 @@
     --shadow:0 1px 3px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.35);
     --ok-bg:rgba(72,187,120,.16); --ok-tx:#68d391; --impl-bg:rgba(99,179,237,.16); --impl-tx:#90cdf4;
     --warn-bg:rgba(237,137,54,.16); --warn-tx:#f6ad55; --bad-bg:rgba(245,101,101,.16); --bad-tx:#fc8181;
+    --quar-bg:rgba(159,122,234,.16); --quar-tx:#b794f4; --info-bg:rgba(56,178,172,.16); --info-tx:#76e4d7;
     --gray-bg:rgba(160,174,192,.14); --gray-tx:#a0aec0;
     --c-given:#63b3ed; --c-when:#f6ad55; --c-then:#68d391; }
   html { background: var(--bg); }
@@ -33,6 +35,8 @@
   .st-implemented { background: var(--impl-bg); color: var(--impl-tx); }
   .st-partial { background: var(--warn-bg); color: var(--warn-tx); }
   .st-open-defect { background: var(--bad-bg); color: var(--bad-tx); }
+  .st-quarantined { background: var(--quar-bg); color: var(--quar-tx); }
+  .st-info { background: var(--info-bg); color: var(--info-tx); }
   .st-draft { background: var(--gray-bg); color: var(--gray-tx); }
   .spec { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
     padding: 14px 16px; margin: 12px 0; box-shadow: var(--shadow);
@@ -57,10 +61,11 @@
   .b-aspect { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
   .badge.b-st-verified { background: var(--ok-bg); color: var(--ok-tx); }
   .badge.b-st-implemented { background: var(--impl-bg); color: var(--impl-tx); }
-  .badge.b-st-partial, .badge.b-st-blocked-ui { background: var(--warn-bg); color: var(--warn-tx); }
-  .badge.b-st-open-defect, .badge.b-st-latent-defect { background: var(--bad-bg); color: var(--bad-tx); }
-  .badge.b-st-draft, .badge.b-st-documented, .badge.b-st-informational,
-  .badge.b-st-conditional, .badge.b-st-unset { background: var(--gray-bg); color: var(--gray-tx); }
+  .badge.b-st-partial { background: var(--warn-bg); color: var(--warn-tx); }
+  .badge.b-st-open-defect { background: var(--bad-bg); color: var(--bad-tx); }
+  .badge.b-st-quarantined { background: var(--quar-bg); color: var(--quar-tx); }
+  .badge.b-st-info { background: var(--info-bg); color: var(--info-tx); }
+  .badge.b-st-draft { background: var(--gray-bg); color: var(--gray-tx); }
   .parent-chip, .kids-chip { font-size: 0.74rem; background: var(--gray-bg); color: var(--gray-tx);
     border-radius: 5px; padding: 1px 8px; white-space: nowrap; }
   .parent-chip a { color: var(--accent); text-decoration: none; }
@@ -98,8 +103,8 @@
 <body>
 <header>
 <h1>Phoenix Lake — Specs</h1>
-<p class="summary">67 specs · <span id="statpills"><button class="pill st-draft" data-status="draft">draft: 1</button> <button class="pill st-draft" data-status="test-first">test-first: 3</button> <button class="pill st-verified" data-status="verified">verified: 63</button></span><br>types: behavior: 28 · constraint: 21 · mcp: 18<br>
-generated 2026-12-31 22:46 · validate OK · <a href="spec.yml"><code>specs/spec.yml</code></a></p>
+<p class="summary">67 specs · <span id="statpills"><button class="pill st-draft" data-status="draft">draft: 1</button> <button class="pill st-partial" data-status="test-first">test-first: 3</button> <button class="pill st-verified" data-status="verified">verified: 63</button></span><br>types: behavior: 28 · constraint: 21 · mcp: 18<br>
+generated 2026-12-31 23:10 · validate OK · <a href="spec.yml"><code>specs/spec.yml</code></a></p>
 </header>
 <main id="content"></main>
 <div id="ctrl">
@@ -120,14 +125,8 @@ const SPECS = [{"id": "SPEC-001", "title": "Health endpoint reports overall serv
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kidsOf = {};
 SPECS.forEach(s => { const p = s.parent || null; (kidsOf[p] = kidsOf[p] || []).push(s); });
-const stCls = v => {
-  const k = String(v).toLowerCase();
-  if (k === 'verified') return 'b-st-verified';
-  if (k === 'implemented') return 'b-st-implemented';
-  if (k === 'partial' || k === 'blocked-ui') return 'b-st-partial';
-  if (k === 'open-defect' || k === 'latent-defect') return 'b-st-open-defect';
-  return 'b-st-draft';
-};
+const ST_FAMILY = {"draft": "st-draft", "test-first": "st-partial", "implemented": "st-implemented", "partial": "st-partial", "blocked-ui": "st-partial", "conditional": "st-partial", "verified": "st-verified", "documented": "st-info", "informational": "st-info", "quarantined": "st-quarantined", "latent-defect": "st-open-defect", "open-defect": "st-open-defect", "known-fail": "st-open-defect"};
+const stCls = v => 'b-' + (ST_FAMILY[String(v).trim().toLowerCase()] || 'st-draft');
 function cardEl(s) {
   const kids = kidsOf[s.id] || [];
   const el = document.createElement('section');
