@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Vendored from TRANTANKHOA/agent-dotfiles skills/spec-driven/cli.py (spec-driven v1,
-# vendored 2026-12-01 for phoenix-lake; test anchors here are `# id: API-NNN` comments
+# vendored 2026-12-01 for phoenix-lake (re-vendored 2026-12-31 from agent-dotfiles f2231c7
+# — --home/--source originated here and were upstreamed); test anchors are `# id: API-NNN` comments
 # in tests/test_api.py). Re-vendor on upstream format changes; the YAML subset
 # contract in the docstring is stable. CI runs: python3 scripts/validate_specs.py
 # --root . validate and python3 scripts/check_spec_coverage.py

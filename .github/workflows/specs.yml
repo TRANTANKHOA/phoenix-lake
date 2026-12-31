@@ -36,7 +36,7 @@ jobs:
       - name: Validate specs/spec.yml (schema, hierarchy, test links)
         run: python3 scripts/validate_specs.py --root . validate
 
-      - name: Every API test must be spec-linked
+      - name: Every test must be spec-linked
         run: python3 scripts/check_spec_coverage.py
 
       - name: Rendered spec.html must be fresh
