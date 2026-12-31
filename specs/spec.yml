@@ -854,7 +854,7 @@ specs:
     when: |
       A client calls tools/list
     then:
-      - Exactly list_databases, list_tables, describe_table, query and get_job are advertised
+      - Exactly list_databases, list_tables, describe_table, table_stats, list_snapshots, query, query_explain, get_job and list_jobs are advertised
       - Every tool is annotated read_only
     tests:
       - tests/test_api.py#API-053
@@ -958,11 +958,14 @@ specs:
       The duckdb service evaluates the request
     then:
       - The statement is rejected with a read-only guard error before execution
+      - Writes hidden behind EXPLAIN [ANALYZE] are classified like any other statement — DuckDB executes the analyzed payload, so EXPLAIN ANALYZE DELETE is rejected and nothing runs
+      - EXECUTE is write-class: a prepared write cannot be run through the shared connection
     tests:
       - tests/test_api.py#API-059
+      - tests/test_api.py#API-076
 
   - id: SPEC-056
-    title: "MCP query honors viewer grants and get_job is admin-only in v1"
+    title: "MCP query honors viewer grants; get_job scopes to the job's database"
     type: mcp
     aspect: grants
     attributes:
@@ -975,9 +978,11 @@ specs:
       The viewer queries landing and calls get_job
     then:
       - The query succeeds within the read grant
-      - get_job returns isError true with an admin-role message
+      - Unknown job ids fail as not-found with no role gate in front
+      - Jobs in databases without a read grant are forbidden (same rule as REST /v1/job)
     tests:
       - tests/test_api.py#API-060
+      - tests/test_api.py#API-072
 
   - id: SPEC-057
     title: "MCP long queries flip to the async job registry"
@@ -1150,5 +1155,46 @@ specs:
       - Table identifiers are validated against a plain-identifier allowlist before any SQL interpolation
       - Callers without a read grant on the database are forbidden
     tests:
+      - tests/test_api.py#API-072
       - tests/test_api.py#API-073
       - tests/test_api.py#API-074
+
+  - id: SPEC-066
+    title: "MCP list_snapshots exposes lake history; time travel rides the query tool"
+    type: mcp
+    aspect: catalog
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An MCP client with a read grant on the database
+    when: |
+      The list_snapshots tool is called, or a query carries
+      AT (VERSION => snapshot_id) on a table
+    then:
+      - Snapshot history lists id, ISO commit time and the tables each commit touched, straight from the DuckLake catalog (ducklake_snapshots table function)
+      - Snapshot 0 is catalog creation and ids are ascending
+      - Time travel needs no new tool — AT (VERSION => n) is plain SELECT syntax the query tool already accepts, and reads at the creating snapshot match current rows for an untouched table
+    tests:
+      - tests/test_api.py#API-075
+
+  - id: SPEC-067
+    title: "MCP query_explain plans a read-only SELECT without executing it"
+    type: mcp
+    aspect: protocol
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An MCP client with a read grant on the database
+    when: |
+      The query_explain tool is called with a SELECT, or the query tool
+      is called with EXPLAIN ANALYZE SELECT
+    then:
+      - query_explain prefixes EXPLAIN and returns the plan without running the statement
+      - The explained SQL obeys the same cross-database rule as query
+      - Runtime statistics via EXPLAIN ANALYZE are documented as the query tool's job — writes behind it stay rejected per SPEC-055
+    tests:
+      - tests/test_api.py#API-077
