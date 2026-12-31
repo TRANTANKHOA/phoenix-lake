@@ -137,7 +137,11 @@ GITHUB = "https://github.com/TRANTANKHOA/phoenix-lake"
 # ---------------------------------------------------------------------------
 # Markdown subset renderer
 
-RAW_TAGS = ("div", "svg", "table", "details", "figure")
+RAW_TAGS = ("div", "svg", "table", "details", "figure",
+            # heading/p lines sit BETWEEN raw divs in whole-ported mds
+            # (deployment, index): pass them through instead of escaping
+            # them into visible literal text
+            "h1", "h2", "h3", "h4", "p")
 H_RE = re.compile(r"^(#{1,4})\s+(.*)$")
 BULLET_RE = re.compile(r"^(\s*)[-*]\s+(.*)$")
 NUM_RE = re.compile(r"^(\s*)\d+\.\s+(.*)$")
