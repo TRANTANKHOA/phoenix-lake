@@ -1008,6 +1008,74 @@ class TestMCP:
         assert body["result"]["isError"] is True
         assert "outside the granted" in body["result"]["content"][0]["text"]
 
+    def test_retry_preserves_read_only_posture(self):
+        # id: API-078
+        # SPEC-068: the M3 P1 "read_only lost on retry" — the guarantee
+        # lives on the job ROW (retried Oban args omit it), and the job
+        # payload exposes it so the posture is observable end to end
+        s, b = api("POST", "/query", json={"sql": "SELECT sum(a + b) AS s FROM range(60000) a, range(60000) b",
+                                           "timeout_ms": 1})
+        assert s == 202
+        job_id = b["job_id"]
+        assert b["read_only"] is True
+
+        # heavy SQL: the job stays alive long enough to cancel mid-run
+        s, b = api("POST", f"/job/{job_id}/cancel")
+        assert s == 200
+        s, b = api("GET", f"/job/{job_id}")
+        assert b["status"] == "cancelled"
+        assert b["read_only"] is True
+
+        s, b = api("POST", f"/job/{job_id}/retry")
+        assert s == 200
+        for _ in range(30):
+            s, b = api("GET", f"/job/{job_id}")
+            if b["status"] in ("succeed", "failed"):
+                break
+            time.sleep(1)
+        assert b["status"] == "succeed"
+        assert b["read_only"] is True          # survived the retry re-enqueue
+
+    def test_concurrent_mcp_sessions(self):
+        # id: API-079
+        # SPEC-069: interleaved MCP sessions with independent
+        # initialize handshakes hammering mixed tools — no cross-session
+        # errors, no deadlock, no guard regressions under concurrency
+        import threading
+
+        errors = []
+
+        def session_worker(n):
+            try:
+                token = VIEWER_TOKEN if n % 2 else AUTH_TOKEN
+                sid = mcp_session(token)
+                for i in range(4):
+                    status, body = mcp_request(
+                        {"jsonrpc": "2.0", "id": 100 + i, "method": "tools/call",
+                         "params": {"name": "query",
+                                    "arguments": {"sql": "SELECT count(*) AS n FROM landing.payments",
+                                                  "database": "landing"}}},
+                        token=token, sid=sid)
+                    assert status == 200, f"session {n} iter {i}: {status}"
+                    assert body["result"]["isError"] is False
+                    status, body = mcp_request(
+                        {"jsonrpc": "2.0", "id": 200 + i, "method": "tools/call",
+                         "params": {"name": "list_tables",
+                                    "arguments": {"database": "landing"}}},
+                        token=token, sid=sid)
+                    assert status == 200
+            except Exception as e:  # noqa: BLE001 — collect, assert below
+                errors.append(f"session {n}: {e!r}")
+
+        threads = [threading.Thread(target=session_worker, args=(n,)) for n in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=120)
+        assert not errors, errors
+        # every worker finished (a hang surfaces as a join timeout + short errors list)
+        assert not any(t.is_alive() for t in threads)
+
 
 class TestQueryGuard:
     """SPEC-060..062 — the REST query surface is read-only and database-scoped."""

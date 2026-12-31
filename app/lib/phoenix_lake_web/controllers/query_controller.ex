@@ -8,8 +8,13 @@ defmodule PhoenixLakeWeb.QueryController do
 
   alias PhoenixLake.{Catalog, DuckdbClient, Jobs, SqlGuard}
 
-  action_fallback PhoenixLakeWeb.FallbackController
-  plug PhoenixLakeWeb.Plugs.Authorize, [database: :body, permission: :read] when action in [:create]
+  action_fallback(PhoenixLakeWeb.FallbackController)
+
+  plug(
+    PhoenixLakeWeb.Plugs.Authorize,
+    [database: :body, permission: :read] when action in [:create]
+  )
+
   # show/cancel authorize in-action against the job's OWN database (SPEC-062):
   # a path-param resolver would silently default to "landing" and let any
   # landing-reader reach jobs enqueued for other catalogs.
@@ -33,7 +38,7 @@ defmodule PhoenixLakeWeb.QueryController do
             with {:ok, job} <- Jobs.enqueue_query(sql, database, read_only: true) do
               conn
               |> put_status(:accepted)
-              |> json(%{job_id: job.id, status: job.status})
+              |> json(%{job_id: job.id, status: job.status, read_only: job.read_only})
             end
 
           {:error, {:read_only, message}} ->
@@ -54,14 +59,16 @@ defmodule PhoenixLakeWeb.QueryController do
 
   def show(conn, %{"job_id" => id}) do
     with {:ok, job} <- Jobs.get(id),
-         :ok <- PhoenixLakeWeb.Plugs.Authorize.authorize_job(conn.assigns[:current_user], job, :read) do
+         :ok <-
+           PhoenixLakeWeb.Plugs.Authorize.authorize_job(conn.assigns[:current_user], job, :read) do
       json(conn, data(job))
     end
   end
 
   def cancel(conn, %{"job_id" => id}) do
     with {:ok, job} <- Jobs.get(id),
-         :ok <- PhoenixLakeWeb.Plugs.Authorize.authorize_job(conn.assigns[:current_user], job, :write),
+         :ok <-
+           PhoenixLakeWeb.Plugs.Authorize.authorize_job(conn.assigns[:current_user], job, :write),
          {:ok, job} <- Jobs.cancel(job) do
       json(conn, %{job_id: job.id, status: job.status})
     end
@@ -93,6 +100,7 @@ defmodule PhoenixLakeWeb.QueryController do
       status: job.status,
       queue: job.queue,
       kind: job.kind,
+      read_only: job.read_only,
       created_at: job.created_at,
       updated_at: job.updated_at
     }

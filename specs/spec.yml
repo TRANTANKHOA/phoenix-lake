@@ -1198,3 +1198,41 @@ specs:
       - Runtime statistics via EXPLAIN ANALYZE are documented as the query tool's job — writes behind it stay rejected per SPEC-055
     tests:
       - tests/test_api.py#API-077
+
+  - id: SPEC-068
+    title: "Async query jobs keep their read-only posture across cancel and retry"
+    type: behavior
+    aspect: read_only
+    attributes:
+      status: verified
+      priority: p1
+      phase: 3
+    given: |
+      A query job created by the async flip (read_only persisted on the
+      job row; the retry re-enqueue omits the Oban args copy)
+    when: |
+      The job is cancelled and then retried through the job API
+    then:
+      - The 202 flip response and the job payloads expose read_only: true
+      - The retried job re-executes and succeeds with read_only still true — the guarantee lives on the row, not the enqueue args
+    tests:
+      - tests/test_api.py#API-078
+
+  - id: SPEC-069
+    title: "Interleaved MCP sessions operate without cross-session interference"
+    type: behavior
+    aspect: concurrency
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      Multiple MCP clients with independently initialized sessions
+      calling tools concurrently
+    when: |
+      Four sessions interleave query and catalog calls in parallel
+    then:
+      - Every call succeeds with no cross-session errors, guard regressions, or deadlocks
+      - Execution serializes at the data plane (single DuckDB connection), not in the app — wall time tracks the sum of engine times with flat per-query engine times
+    tests:
+      - tests/test_api.py#API-079

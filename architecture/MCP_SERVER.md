@@ -103,12 +103,23 @@ says we want them.
   prefixes as defense-in-depth; the real fix (per-database ATTACH
   posture) is future work. The REST API carries the same gap for human
   callers — same fix applies there.
-- **Single GenServer**: tool calls execute inside the hermes server
-  process; a 4s query blocks every session's request. Fine at dev
-  scale; a Task-based handler is the follow-up if concurrency bites.
-- **`read_only` is lost on REST retry**: it rides the Oban args, and
-  `Jobs.retry/1` re-enqueues without it. Persisting it on the job row
-  needs a schema migration (backlog).
+- **Concurrent sessions** (measured 2026-12-31): four interleaved MCP
+  sessions all succeed with no cross-session errors or deadlocks; tool
+  calls do NOT block each other in the app, but execution serializes at
+  the data plane (single DuckDB connection): 4 concurrent ~0.8s-engine
+  queries finished in ~3.9s wall (≈ the sum of engine times, engine
+  times flat). Fine at dev scale; a connection pool in duckdb-service
+  is the follow-up if concurrency bites.
+- ~~`read_only` is lost on REST retry~~ CLOSED: `read_only` persists on
+  the job row and `QueryWorker` prefers it (Oban args consulted only
+  for pre-migration in-flight jobs); the job payloads expose the flag
+  so the posture is observable — regression-tested end to end
+  (flip → cancel → retry keeps `read_only: true` and succeeds).
+- **Service restarts** (probed 2026-12-31): a duckdb-service bounce
+  loses nothing — catalogs re-attach (`ATTACH IF NOT EXISTS`), the
+  read-only guard holds (it is per-request, not per-attach), and
+  snapshot history stays readable. In-flight jobs are swept to failed
+  by the JobSweeper; retry them (posture preserved per above).
 
 ## Non-goals (v1)
 

@@ -9,7 +9,7 @@ defmodule PhoenixLakeWeb.JobController do
   alias PhoenixLake.{Accounts, Jobs}
   alias PhoenixLakeWeb.Plugs.Authorize
 
-  action_fallback PhoenixLakeWeb.FallbackController
+  action_fallback(PhoenixLakeWeb.FallbackController)
 
   def index(conn, params) do
     # SPEC-062: the unified listing only shows jobs in databases the
@@ -70,6 +70,7 @@ defmodule PhoenixLakeWeb.JobController do
       status: job.status,
       queue: job.queue,
       kind: job.kind,
+      read_only: job.read_only,
       created_at: job.created_at,
       updated_at: job.updated_at
     }
