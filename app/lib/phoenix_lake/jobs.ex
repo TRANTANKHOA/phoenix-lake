@@ -22,11 +22,22 @@ defmodule PhoenixLake.Jobs do
 
   # never select `result` here: stored async-query results can be millions
   # of rows; loading them all at once OOM-killed the app in-container
-  @list_fields [:id, :kind, :status, :queue, :table_name, :database, :error, :created_at, :updated_at]
+  @list_fields [
+    :id,
+    :kind,
+    :status,
+    :queue,
+    :table_name,
+    :database,
+    :error,
+    :created_at,
+    :updated_at
+  ]
 
   def list(opts \\ []) do
     from(j in Job, order_by: [desc: j.updated_at], select: map(j, ^@list_fields))
     |> filter_status(opts[:status])
+    |> filter_kind(opts[:kind])
     |> filter_queue(opts[:queue])
     |> filter_databases(opts[:databases])
     |> Repo.all()
@@ -39,7 +50,19 @@ defmodule PhoenixLake.Jobs do
       where: j.kind == ^kind,
       order_by: [desc: j.updated_at],
       limit: ^n,
-      select: map(j, [:id, :kind, :status, :queue, :sql, :database, :table_name, :error, :created_at, :updated_at])
+      select:
+        map(j, [
+          :id,
+          :kind,
+          :status,
+          :queue,
+          :sql,
+          :database,
+          :table_name,
+          :error,
+          :created_at,
+          :updated_at
+        ])
     )
     |> Repo.all()
   end
@@ -58,8 +81,12 @@ defmodule PhoenixLake.Jobs do
     |> Repo.all()
     |> Enum.map(fn id ->
       case Repo.get(Job, id) do
-        nil -> nil
-        job -> {:ok, swept} = mark_failed(job, "stale: worker died or service restarted (sweeper)"); swept.id
+        nil ->
+          nil
+
+        job ->
+          {:ok, swept} = mark_failed(job, "stale: worker died or service restarted (sweeper)")
+          swept.id
       end
     end)
     |> Enum.reject(&is_nil/1)
@@ -67,6 +94,9 @@ defmodule PhoenixLake.Jobs do
 
   defp filter_status(query, nil), do: query
   defp filter_status(query, status), do: where(query, [j], j.status == ^status)
+
+  defp filter_kind(query, nil), do: query
+  defp filter_kind(query, kind), do: where(query, [j], j.kind == ^kind)
 
   defp filter_queue(query, nil), do: query
   defp filter_queue(query, queue), do: where(query, [j], j.queue == ^queue)
@@ -89,8 +119,14 @@ defmodule PhoenixLake.Jobs do
     worker_args = %{"job_id" => id, "read_only" => read_only}
 
     with {:ok, job} <-
-           %Job{id: id, kind: "query", queue: "interactive", sql: sql, database: database,
-             read_only: read_only}
+           %Job{
+             id: id,
+             kind: "query",
+             queue: "interactive",
+             sql: sql,
+             database: database,
+             read_only: read_only
+           }
            |> Job.changeset(%{})
            |> Repo.insert(),
          {:ok, %Oban.Job{id: oban_id}} <-
@@ -127,8 +163,15 @@ defmodule PhoenixLake.Jobs do
 
   def update_status(%Job{} = job, status, result) when is_binary(status) do
     attrs = %{status: status}
-    attrs = if status == "succeed" and is_map(result), do: Map.put(attrs, :result, result), else: attrs
-    attrs = if status == "failed" and is_map(result) and is_map_key(result, :error), do: Map.put(attrs, :error, to_string(result.error)), else: attrs
+
+    attrs =
+      if status == "succeed" and is_map(result), do: Map.put(attrs, :result, result), else: attrs
+
+    attrs =
+      if status == "failed" and is_map(result) and is_map_key(result, :error),
+        do: Map.put(attrs, :error, to_string(result.error)),
+        else: attrs
+
     apply_update(job, attrs)
   end
 

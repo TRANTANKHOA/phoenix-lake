@@ -692,7 +692,8 @@ class TestMCP:
         # id: API-053
         status, body = mcp_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = {t["name"] for t in body["result"]["tools"]}
-        assert names == {"list_databases", "list_tables", "describe_table", "query", "get_job"}
+        assert names == {"list_databases", "list_tables", "describe_table", "table_stats",
+                         "query", "get_job", "list_jobs"}
         assert all(t["annotations"]["read_only"] for t in body["result"]["tools"])
 
     def test_list_databases(self):
@@ -740,16 +741,18 @@ class TestMCP:
         assert body["result"]["isError"] is True
         assert "read-only" in body["result"]["content"][0]["text"]
 
-    def test_query_viewer_grant_and_get_job_admin_only(self):
+    def test_query_viewer_grant_and_get_job_scoping(self):
         # id: API-060
-        # viewer can query landing (read grant), but get_job is admin-only v1
+        # viewer can query landing (read grant); get_job is scoped to a
+        # read grant on the job's database (same rule as REST /v1/job) —
+        # unknown job ids fail as not-found, no role gate in front
         status, body = mcp_tool("query", {"sql": "SELECT count(*) AS n FROM range(10) t(i)",
                                           "database": "landing"}, token=VIEWER_TOKEN)
         assert tool_text(body)["rows"][0][0] == 10
 
         status, body = mcp_tool("get_job", {"job_id": "whatever"}, token=VIEWER_TOKEN)
         assert body["result"]["isError"] is True
-        assert "admin role required" in body["result"]["content"][0]["text"]
+        assert "not found" in body["result"]["content"][0]["text"]
 
     def test_query_cross_database_sql_rejected(self):
         # id: API-062
@@ -838,6 +841,104 @@ class TestMCP:
                                     "method": "ping"})
         assert status == 200
         assert "error" not in body or body["error"]["code"] != -32601
+
+    def test_list_jobs_admin_filters_by_kind(self):
+        # id: API-070
+        # SPEC-064: admin lists jobs across databases, kind-filterable,
+        # with the bounded listing shape
+        status, body = mcp_tool("list_jobs", {"kind": "ingest", "limit": 10})
+        data = tool_text(body)
+        assert status == 200
+        assert data["returned"] <= 10
+        assert all(j["kind"] == "ingest" for j in data["jobs"])
+        assert all({"job_id", "kind", "status", "database"} <= set(j) for j in data["jobs"])
+
+    def test_list_jobs_scoped_to_readable_databases(self):
+        # id: API-071
+        # SPEC-064: the viewer (landing read only) never sees jobs from
+        # other databases; the admin's database filter narrows within
+        # its own scope
+        s, b = api("POST", "/query", json={"sql": "SELECT 42 AS x", "database": "refining",
+                                           "timeout_ms": 1})
+        assert s == 202
+        refining_job = b["job_id"]
+
+        status, body = mcp_tool("list_jobs", {"limit": 200}, token=VIEWER_TOKEN)
+        jobs = tool_text(body)["jobs"]
+        assert all(j["database"] == "landing" for j in jobs)
+
+        status, body = mcp_tool("list_jobs", {"database": "refining"})
+        assert any(j["job_id"] == refining_job for j in tool_text(body)["jobs"])
+
+    def test_get_job_scoped_to_job_database(self):
+        # id: API-072
+        # SPEC-065: get_job mirrors REST /v1/job — a read grant on the
+        # job's database is enough; the viewer may poll landing jobs but
+        # not a refining one
+        s, b = api("POST", "/query", json={"sql": "SELECT 42 AS x", "database": "refining",
+                                           "timeout_ms": 1})
+        refining_job = b["job_id"]
+
+        status, body = mcp_tool("get_job", {"job_id": refining_job}, token=VIEWER_TOKEN)
+        assert body["result"]["isError"] is True
+        assert "no read grant on database 'refining'" in body["result"]["content"][0]["text"]
+
+        # ingest jobs live in landing — the viewer can poll one
+        path = create_dummy_parquet(5)
+        with open(path, "rb") as f:
+            s, b = api("POST", "/ingest", files={"file": ("s.parquet", f, "application/octet-stream")},
+                       data={"table": "get_job_scope_test"})
+        os.unlink(path)
+        status, body = mcp_tool("get_job", {"job_id": b["job_id"]}, token=VIEWER_TOKEN)
+        assert body["result"]["isError"] is False
+        assert tool_text(body)["status"] in ("queued", "running", "succeed", "failed")
+
+    def test_table_stats_reads_data_plane(self):
+        # id: API-073
+        # SPEC-066: stats come from DuckDB, not the registry — ingest a
+        # fresh table (with a NULL cell) and read live counts back. The
+        # table name is unique per run: ingest APPENDS, so a fixed name
+        # would accumulate rows across runs.
+        import pyarrow as pa, pyarrow.parquet as pq, tempfile, uuid
+        tname = f"t_stats_{uuid.uuid4().hex[:12]}"
+        table = pa.table({
+            "id": pa.array([1, 2, 3], type=pa.int64()),
+            "note": pa.array(["a", None, "c"], type=pa.string()),
+        })
+        path = tempfile.mktemp(suffix=".parquet")
+        pq.write_table(table, path)
+        with open(path, "rb") as f:
+            s, b = api("POST", "/ingest", files={"file": ("stats_src.parquet", f, "application/octet-stream")},
+                       data={"table": tname})
+        os.unlink(path)
+        for _ in range(30):
+            s2, b2 = api("GET", f"/ingest/{b['job_id']}")
+            if b2.get("status") in ("succeed", "failed"):
+                break
+            time.sleep(1)
+        assert b2.get("status") == "succeed"
+
+        status, body = mcp_tool("table_stats", {"database": "landing", "table": tname})
+        data = tool_text(body)
+        assert data["table"] == tname
+        assert data["row_count"] == 3
+        cols = {c["name"]: c for c in data["columns"]}
+        assert cols["note"]["type"] == "VARCHAR"
+        assert cols["note"]["null_count"] == 1
+        assert cols["id"]["null_count"] == 0
+
+    def test_table_stats_guards(self):
+        # id: API-074
+        # read-grant scoping + identifier validation before any SQL is
+        # interpolated
+        status, body = mcp_tool("table_stats", {"database": "refining", "table": "anything"},
+                                token=VIEWER_TOKEN)
+        assert body["result"]["isError"] is True
+        assert "no read grant" in body["result"]["content"][0]["text"]
+
+        status, body = mcp_tool("table_stats", {"database": "landing", "table": 'x" OR 1=1 --'})
+        assert body["result"]["isError"] is True
+        assert "plain identifier" in body["result"]["content"][0]["text"]
 
 
 class TestQueryGuard:

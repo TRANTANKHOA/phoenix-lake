@@ -24,6 +24,11 @@ defmodule PhoenixLake.MCP.Tools do
   @row_limit_cap 1_000
   @cell_cap_bytes 4_096
   @sync_budget_ms 4_000
+  @job_limit_default 50
+  @job_limit_cap 200
+  # identifiers interpolated into stats SQL (DuckdbClient takes no bind
+  # params) — validated before use, never quoted from raw input
+  @identifier ~r/^[a-zA-Z_][a-zA-Z0-9_]*$/
 
   # ------------------------------------------------------------ catalog tools
 
@@ -92,6 +97,42 @@ defmodule PhoenixLake.MCP.Tools do
 
   def describe_table(_args, _user), do: {:error, "both 'database' and 'table' are required"}
 
+  @doc """
+  Live per-table stats from the data plane — exact row count and
+  per-column type + null count, computed against DuckDB rather than the
+  app registry, so they stay honest for tables the registry has never
+  seen (ingest does not auto-register).
+  """
+  def table_stats(args, user) when is_map(args) do
+    database = arg(args, :database)
+    table = arg(args, :table)
+
+    with :ok <- require_user(user),
+         :ok <- require_read(user, database),
+         {:ok, _db} <- fetch_database(database),
+         :ok <- require_identifier(table),
+         {:ok, columns} <- fetch_data_plane_columns(database, table) do
+      case count_nulls(database, table, columns) do
+        {:ok, row_count, nulls} ->
+          {:ok,
+           %{
+             database: database,
+             table: table,
+             row_count: row_count,
+             columns: nulls
+           }}
+
+        {:error, :timeout} ->
+          {:error, "stats exceeded the #{@sync_budget_ms}ms sync budget"}
+
+        {:error, reason} ->
+          {:error, to_string(reason)}
+      end
+    end
+  end
+
+  def table_stats(_args, _user), do: {:error, "both 'database' and 'table' are required"}
+
   # ------------------------------------------------------------- query tools
 
   @doc """
@@ -99,6 +140,7 @@ defmodule PhoenixLake.MCP.Tools do
   cap 1000), per-cell 4KB truncation, and an async flip to the M1 jobs
   registry when the sync budget is exceeded.
   """
+
   def query(args, user) when is_map(args) do
     sql = arg(args, :sql)
     database = arg(args, :database)
@@ -126,11 +168,62 @@ defmodule PhoenixLake.MCP.Tools do
 
   def query(_args, _user), do: {:error, "'sql' and 'database' are required"}
 
-  @doc "Poll an async-flipped query job — v1: admin role only"
+  # -------------------------------------------------------------- job tools
+
+  @doc """
+  Recent jobs the caller can read (async queries + ingests): id, kind,
+  status, database, error. Scoped to databases with a read grant — the
+  same SPEC-062 rule as the REST /v1/job listing.
+  """
+  def list_jobs(args, user) when is_map(args) do
+    status = arg(args, :status)
+    kind = arg(args, :kind)
+    database = arg(args, :database)
+    limit = clamp_job_limit(arg(args, :limit))
+
+    with :ok <- require_user(user),
+         :ok <- maybe_require_read(user, database) do
+      databases =
+        if is_binary(database) do
+          [database]
+        else
+          case Accounts.readable_databases(user) do
+            :all -> nil
+            dbs -> dbs
+          end
+        end
+
+      jobs =
+        Jobs.list(status: status, kind: kind, databases: databases)
+        |> Enum.take(limit)
+        |> Enum.map(fn job ->
+          %{
+            job_id: job.id,
+            kind: job.kind,
+            status: job.status,
+            queue: job.queue,
+            database: job.database,
+            table_name: job.table_name,
+            error: job.error,
+            updated_at: job.updated_at
+          }
+        end)
+
+      {:ok, %{jobs: jobs, returned: length(jobs)}}
+    end
+  end
+
+  def list_jobs(_args, _user),
+    do: {:error, "optional args: status, kind, database, limit"}
+
+  @doc """
+  Poll a job by job_id — read grant on the job's database (mirrors the
+  REST /v1/job show rule; ingest jobs live in landing).
+  """
   def get_job(args, user) when is_map(args) do
     with :ok <- require_user(user),
-         :ok <- require_admin(user),
-         {:ok, job} <- fetch_job(arg(args, :job_id)) do
+         {:ok, job} <- fetch_job(arg(args, :job_id)),
+         :ok <- require_read(user, job.database || "landing") do
       case {job.status, job.kind} do
         {"succeed", "query"} ->
           {:ok,
@@ -157,7 +250,10 @@ defmodule PhoenixLake.MCP.Tools do
 
   # ------------------------------------------------------------- shaping
 
-  defp shape_result(%{"columns" => columns, "rows" => rows, "row_count" => total, "duration_ms" => duration}, row_limit) do
+  defp shape_result(
+         %{"columns" => columns, "rows" => rows, "row_count" => total, "duration_ms" => duration},
+         row_limit
+       ) do
     returned = Enum.take(rows, row_limit)
 
     %{
@@ -187,13 +283,100 @@ defmodule PhoenixLake.MCP.Tools do
 
   defp clamp_row_limit(nil), do: @row_limit_default
   defp clamp_row_limit(n) when is_integer(n) and n > 0, do: min(n, @row_limit_cap)
+
   defp clamp_row_limit(n) when is_binary(n) do
     case Integer.parse(n) do
       {n, _} -> clamp_row_limit(n)
       :error -> @row_limit_default
     end
   end
+
   defp clamp_row_limit(_), do: @row_limit_default
+
+  defp clamp_job_limit(nil), do: @job_limit_default
+  defp clamp_job_limit(n) when is_integer(n) and n > 0, do: min(n, @job_limit_cap)
+
+  defp clamp_job_limit(n) when is_binary(n) do
+    case Integer.parse(n) do
+      {n, _} -> clamp_job_limit(n)
+      :error -> @job_limit_default
+    end
+  end
+
+  defp clamp_job_limit(_), do: @job_limit_default
+
+  # ------------------------------------------------------------------ stats
+
+  # DuckdbClient.run_query takes no bind params, so identifiers are
+  # validated against a strict allowlist regex before interpolation —
+  # never quoted from raw input.
+  defp require_identifier(name) when is_binary(name) do
+    if Regex.match?(@identifier, name),
+      do: :ok,
+      else: {:error, "'table' must be a plain identifier (letters, digits, underscore)"}
+  end
+
+  defp require_identifier(_), do: {:error, "'table' must be a plain identifier"}
+
+  # information_schema lives under the 'main' schema, not the database
+  # name (f40bded lesson); empty result = no such table in the data plane
+  defp fetch_data_plane_columns(database, table) do
+    sql = """
+    SELECT column_name, data_type, is_nullable
+    FROM information_schema.columns
+    WHERE table_schema = 'main' AND table_name = '#{table}'
+    ORDER BY ordinal_position
+    """
+
+    case DuckdbClient.run_query(sql, @sync_budget_ms, database, read_only: true) do
+      {:ok, %{"rows" => []}} ->
+        {:error, "table '#{database}.#{table}' not found in the data plane"}
+
+      {:ok, %{"rows" => rows}} ->
+        {:ok,
+         Enum.map(rows, fn [name, type, nullable] ->
+           %{name: name, type: type, nullable: nullable}
+         end)}
+
+      {:error, :timeout} ->
+        {:error, "stats exceeded the #{@sync_budget_ms}ms sync budget"}
+
+      {:error, reason} ->
+        {:error, to_string(reason)}
+    end
+  end
+
+  # one aggregate pass: exact row count plus per-column non-null counts
+  # (nulls = row_count - count(col)); column names come from
+  # information_schema and are escape-quoted anyway
+  defp count_nulls(database, table, columns) do
+    selects =
+      Enum.map(columns, fn %{name: name} ->
+        ~s{count("#{escape(name)}") AS "#{escape(name)}"}
+      end)
+      |> Enum.join(", ")
+
+    sql = "SELECT count(*) AS __row_count, #{selects} FROM #{database}.#{table}"
+
+    case DuckdbClient.run_query(sql, @sync_budget_ms, database, read_only: true) do
+      {:ok, %{"columns" => cols, "rows" => [row]}} ->
+        values = Enum.zip(cols, row) |> Map.new()
+        row_count = values["__row_count"]
+
+        nulls =
+          Enum.map(columns, fn %{name: name, type: type, nullable: nullable} ->
+            non_null = values[name] || 0
+            %{name: name, type: type, nullable: nullable, null_count: row_count - non_null}
+          end)
+
+        {:ok, row_count, nulls}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp escape(name), do: String.replace(name, "\"", "\"\"")
 
   defp require_sql(sql) when is_binary(sql) and sql != "", do: :ok
   defp require_sql(_), do: {:error, "'sql' must be a non-empty string"}
@@ -217,7 +400,7 @@ defmodule PhoenixLake.MCP.Tools do
          job_id: job.id,
          status: job.status,
          note:
-           "query exceeded the #{@sync_budget_ms}ms sync budget; call get_job with this job_id to poll (v1: admin role required)"
+           "query exceeded the #{@sync_budget_ms}ms sync budget; call get_job with this job_id to poll"
        }}
     end
   end
@@ -244,8 +427,10 @@ defmodule PhoenixLake.MCP.Tools do
     end
   end
 
-  defp require_admin(%User{role: :admin}), do: :ok
-  defp require_admin(_), do: {:error, "forbidden: admin role required (v1 restriction)"}
+  # list_jobs: a database filter narrows inside the caller's own scope,
+  # so it must ALSO be readable
+  defp maybe_require_read(_user, nil), do: :ok
+  defp maybe_require_read(user, database), do: require_read(user, database)
 
   defp fetch_database(database) do
     case Catalog.get_database(database) do

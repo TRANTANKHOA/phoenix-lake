@@ -26,8 +26,10 @@ uses. No parallel permission model, no second query path.
 | `list_databases` | — | names + descriptions from the catalog | any authenticated |
 | `list_tables` | `database` | tables + row counts + column summaries (metadata only) | read grant on database |
 | `describe_table` | `database`, `table` | full column schema (name/type/nullable) | read grant on database |
+| `table_stats` | `database`, `table` | live row count + per-column type/null count, computed against DuckDB (not the registry — honest for unregistered tables) | read grant on database |
 | `query` | `sql`, `database`, `row_limit?` | executes read-only; returns text rows (see limits) | read grant on database |
-| `get_job` | `job_id` | status/result summary for a submitted async query | owner or admin (v1: admin-only) |
+| `get_job` | `job_id` | status/result summary for a job by id | read grant on the job's database (same rule as REST /v1/job) |
+| `list_jobs` | `status?`, `kind?`, `database?`, `limit?` | recent jobs scoped to databases the caller can read | read grant (scoped listing, SPEC-062 rule) |
 
 Deliberately excluded from v1: ingest, DDL, token/user management. The MCP
 surface is read-first; write tools are a follow-up once field experience

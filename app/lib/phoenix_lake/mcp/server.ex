@@ -40,6 +40,13 @@ defmodule PhoenixLake.MCP.Server do
        input_schema: %{database: {:required, :string}, table: {:required, :string}},
        annotations: %{read_only: true}
      )
+     |> register_tool("table_stats",
+       description:
+         "Live stats for one table from the data plane: exact row count and per-column " <>
+           "type + null count. Honest for tables the catalog registry has never seen.",
+       input_schema: %{database: {:required, :string}, table: {:required, :string}},
+       annotations: %{read_only: true}
+     )
      |> register_tool("query",
        description:
          "Run a read-only SQL query against a lakehouse database. " <>
@@ -54,8 +61,17 @@ defmodule PhoenixLake.MCP.Server do
      )
      |> register_tool("get_job",
        description:
-         "Poll an async query job by job_id. v1 restriction: requires the admin role.",
+         "Poll a job by job_id — requires a read grant on the job's database " <>
+           "(same rule as the REST job API).",
        input_schema: %{job_id: {:required, :string}},
+       annotations: %{read_only: true}
+     )
+     |> register_tool("list_jobs",
+       description:
+         "List recent jobs you can read (async queries + ingests): id, kind, status, " <>
+           "database, error. Optional filters: status, kind, database, limit " <>
+           "(default 50, max 200).",
+       input_schema: %{status: :string, kind: :string, database: :string, limit: :integer},
        annotations: %{read_only: true}
      )}
   end
@@ -70,11 +86,17 @@ defmodule PhoenixLake.MCP.Server do
   def handle_tool_call("describe_table", args, frame),
     do: reply(Tools.describe_table(args, user(frame)), frame)
 
+  def handle_tool_call("table_stats", args, frame),
+    do: reply(Tools.table_stats(args, user(frame)), frame)
+
   def handle_tool_call("query", args, frame),
     do: reply(Tools.query(args, user(frame)), frame)
 
   def handle_tool_call("get_job", args, frame),
     do: reply(Tools.get_job(args, user(frame)), frame)
+
+  def handle_tool_call("list_jobs", args, frame),
+    do: reply(Tools.list_jobs(args, user(frame)), frame)
 
   def handle_tool_call(other, _args, frame),
     do: reply({:error, "unknown tool: #{other}"}, frame)

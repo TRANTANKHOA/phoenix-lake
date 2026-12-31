@@ -1111,3 +1111,44 @@ specs:
     tests:
       - tests/test_api.py#API-068
       - tests/test_api.py#API-069
+
+  - id: SPEC-064
+    title: "MCP list_jobs shows the scoped job history"
+    type: mcp
+    aspect: jobs
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An authenticated MCP client with at least one read grant
+    when: |
+      The list_jobs tool is called, optionally filtered by status,
+      kind, database or limit (default 50, max 200)
+    then:
+      - Recent jobs (async queries + ingests) are listed with id, kind, status, database and error
+      - The listing is scoped to databases the caller can read — the same SPEC-062 rule as the REST /v1/job index
+      - An admin sees jobs across all databases; a database filter narrows within a scope the caller can already read
+    tests:
+      - tests/test_api.py#API-070
+      - tests/test_api.py#API-071
+
+  - id: SPEC-065
+    title: "MCP table_stats reads live counts from the data plane"
+    type: mcp
+    aspect: catalog
+    attributes:
+      status: verified
+      priority: p2
+      phase: 3
+    given: |
+      An MCP client with a read grant on the database
+    when: |
+      The table_stats tool is called for one table
+    then:
+      - The exact row count and per-column type + null count are computed against DuckDB, not the app registry — honest for tables the registry has never seen
+      - Table identifiers are validated against a plain-identifier allowlist before any SQL interpolation
+      - Callers without a read grant on the database are forbidden
+    tests:
+      - tests/test_api.py#API-073
+      - tests/test_api.py#API-074
