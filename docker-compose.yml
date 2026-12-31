@@ -68,6 +68,10 @@ services:
     build:
       context: ./duckdb-service
       dockerfile: Dockerfile
+      cache_from:
+        - type=gha,scope=duckdb-service
+      cache_to:
+        - type=gha,mode=max,scope=duckdb-service
     container_name: phoenix-lake-duckdb-1
     # published so a host-run `mix phx.server` can reach the data plane
     ports:
@@ -135,6 +139,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      cache_from:
+        - type=gha,scope=app
+      cache_to:
+        - type=gha,mode=max,scope=app
     container_name: phoenix-lake-app
     ports:
       - "4000:4000"

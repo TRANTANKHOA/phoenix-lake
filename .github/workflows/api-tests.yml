@@ -23,8 +23,9 @@ on:
 jobs:
   api-tests:
     runs-on: ubuntu-latest
-    # the duckdb-service image compiles bundled DuckDB from source (~15-20 min
-    # cold); layer/build caching is a Phase 8 item
+    # cold build compiles bundled DuckDB (~15-20 min); the gha layer cache
+    # (compose cache_from/cache_to) + the Cargo.lock-keyed deps layer make
+    # warm runs minutes-only
     timeout-minutes: 45
 
     steps:
