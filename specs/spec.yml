@@ -1314,3 +1314,79 @@ specs:
       - The table and its row count are unchanged — landing stays clean
     tests:
       - tests/test_api.py#API-083
+
+  - id: SPEC-074
+    title: "Identity management is admin-only and cannot mint admins"
+    type: constraint
+    aspect: auth
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    given: |
+      The /v1/user and /v1/token identity-management surface
+    when: |
+      A non-admin token or an unauthenticated request reaches it
+    then:
+      - Non-admin tokens get 403 on every identity route; unauthenticated gets 401
+      - Creating an identity with role admin is rejected 400 — admin identities are seed-only, so the API can never escalate itself
+    tests:
+      - tests/test_api.py#API-084
+      - tests/test_api.py#API-085
+
+  - id: SPEC-075
+    title: "Minted tokens show their plaintext exactly once"
+    type: behavior
+    aspect: auth
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    parent: SPEC-074
+    given: |
+      An identity created via POST /v1/user
+    when: |
+      An admin mints a token via POST /v1/token
+    then:
+      - The 201 body carries the plaintext pk_live_… key exactly once — only its bcrypt hash is stored
+      - The token listing exposes key_prefix metadata only, never the plaintext or the hash
+    tests:
+      - tests/test_api.py#API-086
+
+  - id: SPEC-076
+    title: "Identities are least-privilege scoped by their grants"
+    type: behavior
+    aspect: auth
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    parent: SPEC-074
+    given: |
+      An editor identity granted landing read+write only
+    when: |
+      Its token is used against granted and un-granted surfaces
+    then:
+      - Reads/writes inside landing succeed (200)
+      - Any other database gets 403; the identity-management surface gets 403
+    tests:
+      - tests/test_api.py#API-086
+
+  - id: SPEC-077
+    title: "Expiry and revocation take effect immediately"
+    type: behavior
+    aspect: auth
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    parent: SPEC-074
+    given: |
+      A minted token, used successfully at least once
+    when: |
+      The token expires (negative TTL) or the admin revokes it (DELETE /v1/token/:id)
+    then:
+      - The very next use of the token is rejected 401 — revocation is deletion, checked per request
+    tests:
+      - tests/test_api.py#API-087
+      - tests/test_api.py#API-088

@@ -305,6 +305,175 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /user:
+    get:
+      tags: [Identities]
+      summary: List identities (admin only)
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '200':
+          description: Identities with their grants (no token material)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Identity'
+    post:
+      tags: [Identities]
+      summary: Create a least-privilege identity (admin only)
+      description: |
+        Mints a non-admin integration identity with its grants atomically.
+        The admin role is rejected — admin identities are seed-only, so the
+        API can never escalate itself.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name, role]
+              properties:
+                email:
+                  type: string
+                name:
+                  type: string
+                role:
+                  type: string
+                  enum: [editor, viewer]
+                grants:
+                  type: array
+                  items:
+                    type: object
+                    required: [database, permission]
+                    properties:
+                      database:
+                        type: string
+                      table:
+                        type: string
+                        default: '*'
+                      permission:
+                        type: string
+                        enum: [read, write]
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '201':
+          description: Identity created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/Identity'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email already exists
+
+  /token:
+    get:
+      tags: [Identities]
+      summary: List tokens (admin only, prefixes only)
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '200':
+          description: Token metadata — key prefixes, never keys or hashes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TokenInfo'
+    post:
+      tags: [Identities]
+      summary: Mint a token (admin only)
+      description: |
+        Returns the plaintext key EXACTLY ONCE — only its bcrypt hash is
+        stored. Assign by user_id or by email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user_id:
+                  type: integer
+                email:
+                  type: string
+                name:
+                  type: string
+                ttl_days:
+                  type: integer
+                  description: Days until expiry; omitted means non-expiring
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '201':
+          description: Token minted — the plaintext appears here and never again
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    description: The pk_live_… key, shown exactly once
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  expires_at:
+                    type: string
+                    nullable: true
+                  user_email:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /token/{id}:
+    delete:
+      tags: [Identities]
+      summary: Revoke a token (admin only)
+      description: |
+        Revocation is deletion — every subsequent request with the token
+        gets 401 (the app checks revocation per request).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '200':
+          description: Token revoked
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /table:
     get:
       tags: [Table]
@@ -712,6 +881,48 @@ paths:
 
 components:
   schemas:
+    Identity:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [admin, editor, viewer]
+        active:
+          type: boolean
+        grants:
+          type: array
+          items:
+            type: object
+            properties:
+              database:
+                type: string
+              table:
+                type: string
+              permission:
+                type: string
+    TokenInfo:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        key_prefix:
+          type: string
+        expires_at:
+          type: string
+          nullable: true
+        last_used_at:
+          type: string
+          nullable: true
+        user_email:
+          type: string
     Database:
       type: object
       properties:

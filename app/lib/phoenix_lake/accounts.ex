@@ -38,6 +38,127 @@ defmodule PhoenixLake.Accounts do
   @doc "Drop a token row — revocation is deletion (AUTH_MODULE security table)."
   def revoke_token(%Token{} = token), do: Repo.delete(token)
 
+  # ------------------------------------------------------- identity management
+  # The admin API surface (Batch B): mint least-privilege integration
+  # identities instead of sharing the seeded admin master token. Admin
+  # ROLE creation deliberately stays outside the API — an API that can
+  # mint admins would defeat its own least-privilege point.
+
+  @identity_roles ~w(editor viewer)
+
+  @doc """
+  Create a non-admin identity with its grants atomically. `grants` is a
+  list of %{"database" => d, "permission" => "read|write"} (table defaults
+  to `*`). Admin roles are rejected — seeds only.
+  """
+  def create_identity(attrs) when is_map(attrs) do
+    role = attrs["role"]
+    grants = attrs["grants"] || []
+
+    cond do
+      role not in @identity_roles ->
+        {:error, {:bad_role, "role must be editor or viewer — admin identities are seed-only"}}
+
+      blank?(attrs["email"]) or blank?(attrs["name"]) ->
+        {:error, :bad_request}
+
+      not valid_grants?(grants) ->
+        {:error, :bad_request}
+
+      true ->
+        Repo.transaction(fn ->
+          case %User{}
+               |> User.changeset(%{
+                 "email" => attrs["email"],
+                 "name" => attrs["name"],
+                 "role" => role,
+                 "active" => true
+               })
+               |> Repo.insert() do
+            {:ok, user} ->
+              for g <- grants do
+                %Grant{}
+                |> Grant.changeset(%{
+                  "user_id" => user.id,
+                  "database" => g["database"],
+                  "table" => g["table"] || "*",
+                  "permission" => g["permission"]
+                })
+                |> Repo.insert!()
+              end
+
+              Repo.preload(user, grants: [])
+
+            {:error, changeset} ->
+              # Repo.insert! would raise out of the transaction; rollback
+              # carries the changeset back as {:error, reason}
+              Repo.rollback({:email_taken, changeset})
+          end
+        end)
+        |> case do
+          {:ok, user} -> {:ok, user}
+          {:error, {:email_taken, _changeset}} = taken -> taken
+          {:error, reason} -> {:error, reason}
+        end
+    end
+  end
+
+  def create_identity(_), do: {:error, :bad_request}
+
+  def get_user_by_email(email) when is_binary(email) do
+    case Repo.get_by(User, email: email) do
+      nil -> nil
+      user -> Repo.preload(user, grants: [])
+    end
+  end
+
+  @doc "Identities with their grants, for the admin listing. No token material."
+  def list_identities do
+    Repo.all(from(u in User, order_by: u.id, preload: [grants: []]))
+  end
+
+  @doc "Token metadata for the admin listing — prefix only, never key or hash."
+  def list_tokens do
+    Repo.all(
+      from t in Token,
+        join: u in assoc(t, :user),
+        order_by: [desc: t.inserted_at],
+        select: %{
+          id: t.id,
+          name: t.name,
+          key_prefix: t.key_prefix,
+          scopes: t.scopes,
+          expires_at: t.expires_at,
+          last_used_at: t.last_used_at,
+          inserted_at: t.inserted_at,
+          user_email: u.email
+        }
+    )
+  end
+
+  def get_token(id) when is_integer(id) do
+    case Repo.get(Token, id) do
+      nil -> {:error, :not_found}
+      token -> {:ok, token}
+    end
+  end
+
+  defp blank?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank?(_), do: true
+
+  defp valid_grants?(grants) when is_list(grants) do
+    Enum.all?(grants, fn
+      %{"database" => db, "permission" => perm}
+      when is_binary(db) and perm in ~w(read write) ->
+        db != ""
+
+      _ ->
+        false
+    end)
+  end
+
+  defp valid_grants?(_), do: false
+
   # -------------------------------------------------------------- validating
 
   @doc """

@@ -35,6 +35,10 @@ GRANT_GATED = {
     ("/ingest", "post"),
     ("/ingest/{job_id}", "get"),
     ("/ingest/{job_id}/cancel", "post"),
+    # Batch B identity management — admin denial is still a 403
+    ("/user", "get"), ("/user", "post"),
+    ("/token", "get"), ("/token", "post"),
+    ("/token/{id}", "delete"),
 }
 OPERATIONS = ("get", "post", "put", "delete", "patch")
 

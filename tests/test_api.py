@@ -1314,3 +1314,127 @@ class TestIngestHardening:
             "database": "landing", "sql": f"SELECT count(*) FROM landing.{table}",
             "timeout_ms": 10000})
         assert q["rows"] == [[5]]
+
+
+class TestIdentities:
+    """Batch B — admin identity management (SPEC-074..077). Rerun-safe:
+    unique emails per run; the minted tokens die with their tests."""
+
+    ADMIN = "pk_live_4dm1n000dev-only-token-not-secret-00000000000000000000000000000000000000"
+    VIEWER = "pk_live_v13w3r00dev-only-token-not-secret-22222222222222222222222222222222222222"
+
+    @staticmethod
+    def _identity_email():
+        import uuid
+        return f"svc_test_{uuid.uuid4().hex[:10]}@phoenix-lake.dev"
+
+    @staticmethod
+    def _mint(email, name="t", ttl_days=None):
+        body = {"email": email, "name": name}
+        if ttl_days is not None:
+            body["ttl_days"] = ttl_days
+        return api("POST", "/token", json=body, auth=TestIdentities.ADMIN)
+
+    def test_admin_surface_is_admin_only(self):
+        # id: API-084
+        # SPEC-074: the identity API is admin-only — a scoped viewer is
+        # 403 on every route; unauthenticated is 401
+        for method, path in (("GET", "/user"), ("POST", "/user"), ("GET", "/token")):
+            s, _ = api(method, path, auth=VIEWER_TOKEN)
+            assert s == 403, f"{method} {path}"
+        s, _ = api("GET", "/user", auth="pk_live_nope")
+        assert s == 401
+
+    def test_create_identity_and_limits(self):
+        # id: API-085
+        # SPEC-074: 201 with echoed grants; duplicate email 409; the
+        # admin role is rejected — seed-only
+        email = self._identity_email()
+        s, b = api("POST", "/user", json={
+            "email": email, "name": "Feed", "role": "editor",
+            "grants": [{"database": "landing", "permission": "read"},
+                       {"database": "landing", "permission": "write"}]},
+            auth=self.ADMIN)
+        assert s == 201
+        assert b["user"]["role"] == "editor"
+        assert {g["permission"] for g in b["user"]["grants"]} == {"read", "write"}
+
+        s, b = api("POST", "/user", json={
+            "email": email, "name": "Feed2", "role": "editor"}, auth=self.ADMIN)
+        assert s == 409
+
+        s, b = api("POST", "/user", json={
+            "email": self._identity_email(), "name": "r", "role": "admin"},
+            auth=self.ADMIN)
+        assert s == 400
+        assert "seed-only" in b["errors"]["detail"]
+
+    def test_least_privilege_scoping(self):
+        # id: API-086
+        # SPEC-075/076: plaintext shown exactly once (never in the
+        # listing); the identity reads landing but not refining, and
+        # cannot reach the admin surface
+        email = self._identity_email()
+        s, b = api("POST", "/user", json={
+            "email": email, "name": "Feed", "role": "editor",
+            "grants": [{"database": "landing", "permission": "read"},
+                       {"database": "landing", "permission": "write"}]},
+            auth=self.ADMIN)
+        assert s == 201
+
+        s, t = self._mint(email, "feed-key", 30)
+        assert s == 201 and t["token"].startswith("pk_live_")
+        plaintext = t["token"]
+
+        s, b = api("GET", "/token", auth=self.ADMIN)
+        assert s == 200
+        listed = [t2 for t2 in b["tokens"] if t2["name"] == "feed-key" and t2["user_email"] == email]
+        assert listed and plaintext not in json.dumps(b)  # prefix only
+
+        s, b = api("POST", "/query", json={
+            "database": "landing", "sql": "SELECT count(*) AS n FROM landing.payments",
+            "timeout_ms": 10000}, auth=plaintext)
+        assert s == 200 and b["rows"][0][0] >= 1
+
+        s, _ = api("POST", "/query", json={
+            "database": "refining", "sql": "SELECT 1", "timeout_ms": 5000},
+            auth=plaintext)
+        assert s == 403
+        s, _ = api("POST", "/user", json={
+            "email": self._identity_email(), "name": "x", "role": "viewer"},
+            auth=plaintext)
+        assert s == 403
+
+    def test_expiry_rejects_immediately(self):
+        # id: API-087
+        # SPEC-077: a negative TTL mints an already-expired token — 401
+        email = self._identity_email()
+        api("POST", "/user", json={
+            "email": email, "name": "Feed", "role": "viewer",
+            "grants": [{"database": "landing", "permission": "read"}]},
+            auth=self.ADMIN)
+        s, t = self._mint(email, "stale", -1)
+        assert s == 201
+        s, _ = api("GET", "/table?database=landing", auth=t["token"])
+        assert s == 401
+
+    def test_revocation_rejects_immediately(self):
+        # id: API-088
+        # SPEC-077: revocation is deletion — the token works until the
+        # DELETE lands, then 401 on the very next use
+        email = self._identity_email()
+        api("POST", "/user", json={
+            "email": email, "name": "Feed", "role": "viewer",
+            "grants": [{"database": "landing", "permission": "read"}]},
+            auth=self.ADMIN)
+        s, t = self._mint(email, "doomed")
+        assert s == 201
+
+        s, _ = api("GET", "/table?database=landing", auth=t["token"])
+        assert s == 200
+
+        s, b = api("DELETE", f"/token/{t['id']}", auth=self.ADMIN)
+        assert s == 200
+
+        s, _ = api("GET", "/table?database=landing", auth=t["token"])
+        assert s == 401

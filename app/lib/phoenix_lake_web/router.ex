@@ -83,6 +83,14 @@ defmodule PhoenixLakeWeb.Router do
     post "/ingest", IngestController, :create
     get "/ingest/:job_id", IngestController, :show
     post "/ingest/:job_id/cancel", IngestController, :cancel
+
+    # identity management (Batch B) — admin-only, mounted after the
+    # api_auth plug with admin_only in the controllers
+    get "/user", UserController, :index
+    post "/user", UserController, :create
+    get "/token", TokenController, :index
+    post "/token", TokenController, :create
+    delete "/token/:id", TokenController, :revoke
   end
 
   # MCP endpoint (architecture/MCP_SERVER.md): initialize requires auth

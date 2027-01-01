@@ -78,11 +78,18 @@ jobs:
           done
           curl -sf http://localhost:4000/v1/health
 
+      - name: Bootstrap the least-privilege ingest identity (Batch B)
+        # the seeder runs as a scoped editor (landing read+write), NOT
+        # the admin master token — same posture a real feed gets
+        run: |
+          FEED_TOKEN="$(python bin/bootstrap_identity.py --base-url http://localhost:4000/v1)"
+          echo "FEED_TOKEN=$FEED_TOKEN" >> "$GITHUB_ENV"
+
       - name: Seed the lake (company dataset through the public API)
         # pytest asserts against the seeded tables (payments, debtors,
         # ...); the control-plane seed above only creates catalogs and
         # identities. Idempotent, deterministic Random(42).
-        run: python bin/seed_lake.py --base-url http://localhost:4000/v1
+        run: python bin/seed_lake.py --base-url http://localhost:4000/v1 --token "$FEED_TOKEN" 
 
       - name: Validate openapi auth contract
         run: python scripts/validate_openapi.py --spec docs/openapi.yaml
