@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Vendored from TRANTANKHOA/agent-dotfiles skills/spec-driven/cli.py (spec-driven v1,
-# re-vendored 2026-12-31: canonical status vocabulary — validate enforces membership,
-# renderer styles every family incl. quarantined (violet) and info (teal)).
+# re-vendored 2027-01-01: status pills deep-link to their group, hashchange + initial
+# reveal expand collapsed ancestors, noscript fallback, expand/collapse disabled outside
+# the tree view, auto-theme follows the OS, badges clamp with tooltip).
 """Lifecycle CLI for spec-driven development: specs/spec.yml per project.
 
 Specs are hierarchical Given/When/Then behaviors in a strict YAML subset:
@@ -515,7 +516,8 @@ TEMPLATE = """<!DOCTYPE html>
   .anchor:hover { color: var(--accent); }
   .meta { margin: 6px 0 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
   .badge { display: inline-block; background: var(--gray-bg); color: var(--gray-tx);
-    border-radius: 5px; padding: 1px 8px; font-size: 0.74rem; }
+    border-radius: 5px; padding: 1px 8px; font-size: 0.74rem;
+    max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .b-type { background: transparent; border: 1px solid var(--border); color: var(--muted); }
   .b-aspect { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
   .badge.b-st-verified { background: var(--ok-bg); color: var(--ok-tx); }
@@ -542,7 +544,8 @@ TEMPLATE = """<!DOCTYPE html>
   .chips code { background: var(--gray-bg); color: var(--gray-tx); border-radius: 5px;
     padding: 2px 7px; font-size: 0.74rem; overflow-wrap: anywhere; }
   .none { color: var(--faint); font-size: 0.8rem; }
-  .group h2 { font-size: 1.1rem; margin: 26px 0 2px; }
+  .group h2 { font-size: 1.1rem; margin: 26px 0 2px; transition: color .25s; }
+  .group.flash h2 { color: var(--accent); }
   .count { display: inline-block; background: var(--gray-bg); color: var(--gray-tx);
     border-radius: 999px; padding: 0 9px; font-size: 0.75rem; margin-left: 7px; }
   #ctrl { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px;
@@ -556,7 +559,7 @@ TEMPLATE = """<!DOCTYPE html>
   .row2 { display: flex; gap: 2px; }
   .row2 button { flex: 1; border: 0; background: transparent; color: var(--muted); cursor: pointer;
     border-radius: 6px; padding: 4px 0; font-size: 0.9rem; }
-  .row2 button.off { opacity: 0.3; cursor: default; }
+  .row2 button:disabled { opacity: 0.3; cursor: default; }
 </style>
 </head>
 <body>
@@ -566,6 +569,7 @@ TEMPLATE = """<!DOCTYPE html>
 generated __NOW__ · validate OK · <a href="__SOURCE__"><code>specs/spec.yml</code></a></p>
 </header>
 <main id="content"></main>
+<noscript><p class="summary">The interactive spec tree needs JavaScript. The canonical spec source is <a href="__SOURCE__"><code>specs/spec.yml</code></a>.</p></noscript>
 <div id="ctrl">
   <div class="seg" id="views">
     <button data-v="tree" class="on">Tree</button>
@@ -591,13 +595,9 @@ function cardEl(s) {
   const el = document.createElement('section');
   el.className = 'spec' + (s.parent ? ' child' : '');
   el.id = s.id;
-  el.dataset.type = s.type;
-  el.dataset.aspect = s.aspect;
-  const st = (s.attrs && s.attrs.status) || 'unset';
-  el.dataset.status = st;
   const badges = Object.entries(s.attrs || {}).map(([k, v]) => {
     const cls = k === 'status' ? stCls(v) : 'b-' + k.replace(/_/g, '-');
-    return '<span class="badge ' + cls + '">' + esc(k) + ': ' + esc(v) + '</span>';
+    return '<span class="badge ' + cls + '" title="' + esc(k + ': ' + v) + '">' + esc(k) + ': ' + esc(v) + '</span>';
   }).join('');
   const chip = s.parent
     ? '<span class="parent-chip">↳ child of <a href="#' + esc(s.parent) + '">' + esc(s.parent) + '</a></span>'
@@ -646,8 +646,8 @@ function build(parent, container) {
 }
 function setView(v) {
   document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  document.getElementById('exp').classList.toggle('off', v !== 'tree');
-  document.getElementById('col').classList.toggle('off', v !== 'tree');
+  document.getElementById('exp').disabled = v !== 'tree';
+  document.getElementById('col').disabled = v !== 'tree';
   content.innerHTML = '';
   if (v === 'tree') { build(null, content); return; }
   const buckets = {};
@@ -658,6 +658,7 @@ function setView(v) {
   Object.keys(buckets).sort().forEach(k => {
     const g = document.createElement('div');
     g.className = 'group';
+    g.dataset.key = k;
     g.innerHTML = '<h2>' + esc(v) + ': ' + esc(k) + '<span class="count">' + buckets[k].length + '</span></h2>';
     const box = document.createElement('div');
     buckets[k].forEach(el => box.appendChild(el));
@@ -685,8 +686,34 @@ themeBtn.addEventListener('click', () => {
 let savedTheme = 'auto';
 try { savedTheme = localStorage.getItem('spec-theme') || 'auto'; } catch (e) {}
 setTheme(savedTheme);
+try {
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    let cur = 'auto';
+    try { cur = localStorage.getItem('spec-theme') || 'auto'; } catch (e) {}
+    if (cur === 'auto') setTheme('auto');
+  });
+} catch (e) {}
 setView('tree');
-document.querySelectorAll('.pill[data-status]').forEach(p => p.addEventListener('click', () => setView('status')));
+function revealFromHash() {
+  const el = pool[decodeURIComponent(location.hash.slice(1))];
+  if (!el) return;
+  let p = el.parentElement;
+  while (p && p !== content) {
+    if (p.classList.contains('collapsed')) p._set(false);
+    p = p.parentElement;
+  }
+  el.scrollIntoView({ block: 'start' });
+}
+window.addEventListener('hashchange', revealFromHash);
+if (location.hash) revealFromHash();
+document.querySelectorAll('.pill[data-status]').forEach(p => p.addEventListener('click', () => {
+  setView('status');
+  const g = [...content.querySelectorAll('.group')].find(x => x.dataset.key === p.dataset.status);
+  if (!g) return;
+  g.scrollIntoView({ block: 'start' });
+  g.classList.add('flash');
+  setTimeout(() => g.classList.remove('flash'), 1600);
+}));
 </script>
 </body>
 </html>"""
