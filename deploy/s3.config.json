@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "name": "phoenix-lake-dev",
+      "credentials": [
+        {
+          "accessKey": "minioadmin",
+          "secretKey": "minioadmin"
+        }
+      ],
+      "actions": ["Read", "Write", "List", "Tagging", "Admin"]
+    }
+  ]
+}

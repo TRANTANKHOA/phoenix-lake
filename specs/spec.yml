@@ -1415,3 +1415,25 @@ specs:
       - The re-post is a duplicate no-op — dedup holds at any size
     tests:
       - tests/test_api.py#API-089
+
+  - id: SPEC-079
+    title: "S3 traffic is SigV4-signed; unsigned requests are denied"
+    type: constraint
+    aspect: security
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    given: |
+      The object-store gateway runs with an auth config
+      (deploy/s3.config.json), and the app + duckdb-service carry the
+      shared dev-trust credential
+    when: |
+      Any client writes or reads objects — staging uploads, multipart
+      parts, DuckLake data files
+    then:
+      - The app signs every S3 request with AWS SigV4 (Signature module); unsigned requests are denied 403
+      - The duckdb-service creates an httpfs S3 secret at boot so DuckLake data-file reads AND writes sign too
+      - A stack without configured credentials keeps the anonymous fallback (client signs nothing; service creates no secret)
+    tests:
+      - tests/test_api.py#API-089

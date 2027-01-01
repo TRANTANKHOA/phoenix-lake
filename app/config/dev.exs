@@ -33,7 +33,11 @@ config :phoenix_lake, :duckdb_service,
 config :phoenix_lake, :s3,
   bucket: "phoenix-lake",
   region: "us-east-1",
-  endpoint: System.get_env("S3_ENDPOINT_DEV") || "http://localhost:8333"
+  endpoint: System.get_env("S3_ENDPOINT_DEV") || "http://localhost:8333",
+  # dev-trust keys (same posture as the seeded pk_live_ tokens); the
+  # native stack's weed runs WITH auth (deploy/s3.config.json)
+  access_key_id: System.get_env("S3_ACCESS_KEY") || "minioadmin",
+  secret_access_key: System.get_env("S3_SECRET_KEY") || "minioadmin"
 
 config :logger, :console, format: "[$level] $message\n"
 config :phoenix, :stacktrace_depth, 20

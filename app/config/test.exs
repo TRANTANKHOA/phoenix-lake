@@ -22,7 +22,9 @@ config :phoenix_lake, :duckdb_service,
   memory_limit: "1GB"
 
 config :phoenix_lake, :s3,
-  endpoint: System.get_env("S3_ENDPOINT_TEST", "http://localhost:8333")
+  endpoint: System.get_env("S3_ENDPOINT_TEST", "http://localhost:8333"),
+  access_key_id: System.get_env("S3_ACCESS_KEY", "minioadmin"),
+  secret_access_key: System.get_env("S3_SECRET_KEY", "minioadmin")
 
 config :oban, testing: :manual
 

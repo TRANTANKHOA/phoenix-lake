@@ -79,9 +79,12 @@ EOF
 start_weed() {
   listening "$WEED_S3_PORT" && { echo "- seaweedfs already on :$WEED_S3_PORT"; return 0; }
   mkdir -p "$DATA/weed"
-  # weed has no global -port: each plane takes its own flag
+  # weed has no global -port: each plane takes its own flag. Batch D:
+  # the gateway RUNS WITH AUTH (deploy/s3.config.json) — unsigned
+  # requests are denied, everything signs via SigV4.
   nohup weed server -s3 -dir="$DATA/weed" -volume.max=0 \
     -master.volumeSizeLimitMB=1024 \
+    -s3.config="$PWD/deploy/s3.config.json" \
     -s3.port="$WEED_S3_PORT" -master.port="$WEED_MASTER_PORT" \
     -volume.port="$WEED_VOLUME_PORT" \
     >"$LOGS/weed.log" 2>&1 &
@@ -92,7 +95,12 @@ start_weed() {
   printf 's3.bucket.create -name phoenix-lake\n' |
     weed shell -master="localhost:$WEED_MASTER_PORT" 2>&1 | grep -q "already exists" ||
     true
-  echo "✓ s3 bucket phoenix-lake ready"
+  echo "✓ s3 bucket phoenix-lake ready (SigV4 required)"
+
+  # dev-trust keys shared with the service + app (deploy/s3.config.json);
+  # exported so the later launches inherit them
+  export S3_ACCESS_KEY="${S3_ACCESS_KEY:-minioadmin}"
+  export S3_SECRET_KEY="${S3_SECRET_KEY:-minioadmin}"
 }
 
 start_service() {

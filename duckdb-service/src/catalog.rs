@@ -40,8 +40,8 @@ impl Config {
             postgres_password: env("POSTGRES_PASSWORD", "postgres"),
             s3_endpoint: env("S3_ENDPOINT", "http://localhost:8333"),
             s3_bucket: env("S3_BUCKET", "phoenix-lake"),
-            s3_access_key: env("S3_ACCESS_KEY", "minioadmin"),
-            s3_secret_key: env("S3_SECRET_KEY", "minioadmin"),
+            s3_access_key: env("S3_ACCESS_KEY", ""),
+            s3_secret_key: env("S3_SECRET_KEY", ""),
         }
     }
 
@@ -94,6 +94,24 @@ pub fn init(cfg: &Config) -> Result<DuckDb, String> {
         match conn.execute_batch(sql) {
             Ok(()) => {}
             Err(e) => eprintln!("[catalog] WARN {sql} failed, continuing: {e}"),
+        }
+    }
+
+    // Batch D (SigV4): when S3 credentials are configured, httpfs signs
+    // every request — staging reads AND DuckLake data-file writes. An
+    // httpfs S3 secret scopes to this connection only; empty creds keep
+    // the anonymous fallback for not-yet-locked-down stacks.
+    if !cfg.s3_access_key.is_empty() {
+        let secret_sql = format!(
+            "CREATE OR REPLACE SECRET phoenix_s3 (TYPE S3, KEY_ID '{}', SECRET '{}', REGION 'us-east-1', ENDPOINT '{}', USE_SSL {}, URL_STYLE 'path');",
+            cfg.s3_access_key,
+            cfg.s3_secret_key,
+            cfg.s3_host_port(),
+            cfg.s3_use_ssl()
+        );
+        match conn.execute_batch(&secret_sql) {
+            Ok(()) => eprintln!("[catalog] s3 credential secret created (signed requests)"),
+            Err(e) => eprintln!("[catalog] WARN s3 secret failed: {e}"),
         }
     }
 

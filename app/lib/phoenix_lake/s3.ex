@@ -9,11 +9,28 @@ defmodule PhoenixLake.S3 do
   memory — files chunk straight into S3 (multipart above the threshold)
   while the sha256 folds incrementally, so a multi-GB parquet never
   materialises in a process.
+
+  Batch D: every request is AWS SigV4-signed via
+  `PhoenixLake.S3.Signature` when `:access_key_id` is configured;
+  without credentials the client stays anonymous (unsigned fallback).
   """
 
   alias PhoenixLake.FinchClient
+  alias PhoenixLake.S3.Signature
 
   @receive_timeout 60_000
+
+  # signs the request in place when credentials are configured
+  defp signed(method, url, headers, body) do
+    headers =
+      if Signature.configured?() do
+        Signature.sign(method, url, headers, body)
+      else
+        headers
+      end
+
+    Finch.build(method, url, headers, body)
+  end
   # S3 multipart parts must be >= 5MiB except the last; 8MiB gives
   # headroom. Files at or below the threshold go as a single PUT.
   @multipart_chunk 8 * 1024 * 1024
@@ -47,7 +64,7 @@ defmodule PhoenixLake.S3 do
       when is_binary(key) and is_binary(body) do
     headers = [{"content-type", content_type}]
 
-    case Finch.build(:put, object_url(key), headers, body)
+    case signed(:put, object_url(key), headers, body)
          |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
       {:ok, %Finch.Response{status: status, body: _body}}
       when status in 200..299 ->
@@ -80,7 +97,7 @@ defmodule PhoenixLake.S3 do
   # ---------------------------------------------------------------- reading
 
   def get_object(key) when is_binary(key) do
-    case Finch.build(:get, object_url(key))
+    case signed(:get, object_url(key), [], "")
          |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
       {:ok, %Finch.Response{status: status, body: body}} when status in 200..299 ->
         {:ok, body}
@@ -94,7 +111,7 @@ defmodule PhoenixLake.S3 do
   end
 
   def delete_object(key) when is_binary(key) do
-    case Finch.build(:delete, object_url(key))
+    case signed(:delete, object_url(key), [], "")
          |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
       {:ok, %Finch.Response{status: status}} when status in 200..299 ->
         :ok
@@ -130,7 +147,7 @@ defmodule PhoenixLake.S3 do
   defp initiate_multipart(key, content_type) do
     url = object_url(key) <> "?uploads"
 
-    case Finch.build(:post, url, [{"content-type", content_type}], "")
+    case signed(:post, url, [{"content-type", content_type}], "")
          |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
       {:ok, %Finch.Response{status: status, body: body}} when status in 200..299 ->
         case Regex.run(~r/<UploadId>([^<]+)<\/UploadId>/, body) do
@@ -166,7 +183,7 @@ defmodule PhoenixLake.S3 do
     url =
       object_url(key) <> "?partNumber=#{part_number}&uploadId=#{URI.encode_www_form(upload_id)}"
 
-    case Finch.build(:put, url, [], body)
+    case signed(:put, url, [], body)
          |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
       {:ok, %Finch.Response{status: status, headers: headers}} when status in 200..299 ->
         case etag_header(headers) do
@@ -203,7 +220,7 @@ defmodule PhoenixLake.S3 do
 
     xml = "<CompleteMultipartUpload>#{parts_xml}</CompleteMultipartUpload>"
 
-    case Finch.build(:post, url, [{"content-type", "application/xml"}], xml)
+    case signed(:post, url, [{"content-type", "application/xml"}], xml)
          |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
       {:ok, %Finch.Response{status: status, body: body}} when status in 200..299 ->
         # S3 quirk: a 200 can still carry an inline error document
@@ -224,7 +241,7 @@ defmodule PhoenixLake.S3 do
   defp abort_multipart(key, upload_id) do
     url = object_url(key) <> "?uploadId=#{URI.encode_www_form(upload_id)}"
 
-    case Finch.build(:delete, url) |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
+    case signed(:delete, url, [], "") |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
       {:ok, %Finch.Response{status: status}} when status in 200..299 -> :ok
       _ -> :ok
     end

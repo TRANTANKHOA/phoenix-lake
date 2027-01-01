@@ -26,12 +26,15 @@ services:
     restart: unless-stopped
     image: chrislusf/seaweedfs:4.56
     container_name: phoenix-lake-s3
-    command: server -s3 -dir=/data -volume.max=0 -master.volumeSizeLimitMB=1024
+    # Batch D: gateway requires SigV4 (deploy/s3.config.json); every
+    # client (aws-cli init, app, duckdb) signs with the dev-trust keys
+    command: server -s3 -dir=/data -volume.max=0 -master.volumeSizeLimitMB=1024 -s3.config=/config/s3.config.json
     ports:
       - "8333:8333"
       - "9333:9333"
     volumes:
       - s3_data:/data
+      - ./deploy/s3.config.json:/config/s3.config.json:ro
     healthcheck:
       # weed binds to the container IP, not localhost — probe via service
       # hostname; /cluster/status is the master's JSON status endpoint.

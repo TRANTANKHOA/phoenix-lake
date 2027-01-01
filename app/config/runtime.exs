@@ -44,5 +44,7 @@ if config_env() == :prod do
   config :phoenix_lake, :s3,
     endpoint: System.get_env("S3_ENDPOINT") || "http://localhost:8333",
     bucket: System.get_env("S3_BUCKET") || "phoenix-lake",
-    region: System.get_env("S3_REGION") || "us-east-1"
+    region: System.get_env("S3_REGION") || "us-east-1",
+    access_key_id: System.get_env("S3_ACCESS_KEY") || "",
+    secret_access_key: System.get_env("S3_SECRET_KEY") || ""
 end
