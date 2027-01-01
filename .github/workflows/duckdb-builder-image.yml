@@ -1,0 +1,53 @@
+name: DuckDB Builder Image
+
+# Publishes the duckdb-service builder stage (Dockerfile.builder — the
+# bundled-DuckDB dependency compile, ~10-15 min of C++) to GHCR so CI
+# runners PULL the engine instead of compiling it. Tagged with the
+# Cargo.lock hash: a lockfile bump recompiles once, everything else
+# links against the published artifacts.
+#
+# The package lands private-by-default; API Tests logs in with
+# GITHUB_TOKEN to pull. Flip the package to Public in GitHub's package
+# settings (one-time, manual) if you want anonymous local/fork pulls.
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "duckdb-service/Cargo.lock"
+      - "duckdb-service/Cargo.toml"
+      - "duckdb-service/Dockerfile.builder"
+      - ".github/workflows/duckdb-builder-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Compute image tags
+        run: |
+          # GHCR requires lowercase; lock-tag pins the exact dependency set
+          OWNER_LC="${GITHUB_REPOSITORY_OWNER,,}"
+          LOCK_HASH="$(sha256sum duckdb-service/Cargo.lock | cut -c1-12)"
+          echo "IMAGE=ghcr.io/${OWNER_LC}/phoenix-lake-duckdb-builder" >> "$GITHUB_ENV"
+          echo "LOCK_TAG=lock-${LOCK_HASH}" >> "$GITHUB_ENV"
+
+      - name: Build builder image
+        run: docker build -f duckdb-service/Dockerfile.builder
+          -t "$IMAGE:$LOCK_TAG" -t "$IMAGE:latest" duckdb-service
+
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push
+        run: |
+          docker push "$IMAGE:$LOCK_TAG"
+          docker push "$IMAGE:latest"
