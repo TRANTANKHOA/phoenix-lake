@@ -1438,3 +1438,65 @@ class TestIdentities:
 
         s, _ = api("GET", "/table?database=landing", auth=t["token"])
         assert s == 401
+
+
+class TestStreamingIngest:
+    """Batch C — constant-memory ingest (SPEC-078). Files above the 8MiB
+    threshold travel the S3 multipart path; the API contract is unchanged."""
+
+    def test_large_file_ingests_via_multipart(self):
+        # id: API-089
+        # SPEC-078: a >8MiB parquet (multipart path) ingests exactly like
+        # a small one — 202, succeed, true row count — and the same bytes
+        # re-posted are a duplicate no-op (dedup holds at any size)
+        import io
+        import random
+        import uuid
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        table = "big_" + uuid.uuid4().hex[:8]
+        rng = random.Random(42)
+        n = 300_000
+        # 40-char hex strings defeat compression: pushes the parquet
+        # past the 8MiB multipart threshold
+        t = pa.table({
+            "id": pa.array(range(n), type=pa.int64()),
+            "blob": pa.array([f"{rng.getrandbits(160):040x}" for _ in range(n)]),
+        })
+        buf = io.BytesIO()
+        pq.write_table(t, buf)
+        payload = buf.getvalue()
+        assert len(payload) > 8 * 1024 * 1024, f"fixture too small: {len(payload)}"
+
+        s, b = api("POST", "/ingest", files={
+            "file": ("big.parquet", io.BytesIO(payload), "application/octet-stream")
+        }, data={"table": table})
+        assert s == 202
+        job_id = b["job_id"]
+
+        for _ in range(120):
+            s, b = api("GET", f"/job/{job_id}")
+            if b.get("status") in ("succeed", "failed"):
+                break
+            time.sleep(1)
+        assert b["status"] == "succeed", b.get("error")
+
+        s, q = api("POST", "/query", json={
+            "database": "landing", "sql": f"SELECT count(*) AS n FROM landing.{table}",
+            "timeout_ms": 30000})
+        assert q["rows"] == [[n]]
+
+        # same bytes again -> duplicate no-op (staged but never loaded)
+        s, b = api("POST", "/ingest", files={
+            "file": ("big.parquet", io.BytesIO(payload), "application/octet-stream")
+        }, data={"table": table})
+        assert s == 202
+        assert b.get("duplicate") is True
+        assert b["job_id"] == job_id
+
+        s, q = api("POST", "/query", json={
+            "database": "landing", "sql": f"SELECT count(*) AS n FROM landing.{table}",
+            "timeout_ms": 30000})
+        assert q["rows"] == [[n]]

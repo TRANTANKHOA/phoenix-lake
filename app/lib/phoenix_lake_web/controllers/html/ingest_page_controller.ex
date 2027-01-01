@@ -15,8 +15,8 @@ defmodule PhoenixLakeWeb.IngestPageController do
 
     with :ok <- check_write(user),
          :ok <- validate_table_name(table),
-         {:ok, body} <- File.read(path),
-         sha = content_sha(body) do
+         # constant-memory (Batch C): sha folds chunk-wise, upload streams
+         {:ok, sha, byte_size} <- S3.hash_file(path) do
       # same idempotency gate as POST /v1/ingest: a re-upload of known
       # content is acknowledged, not double-loaded
       case Catalog.find_loaded_file("landing", table, sha) do
@@ -28,11 +28,11 @@ defmodule PhoenixLakeWeb.IngestPageController do
         {:error, :not_found} ->
           with {:ok, job} <- Jobs.enqueue_ingest(table),
                key = S3.staging_key(job.id, filename),
-               :ok <- S3.put_object(key, body),
+               :ok <- S3.stream_upload(key, path),
                {:ok, job} <-
                  Jobs.attach_source_and_dispatch(job, key, %{
                    "sha256" => sha,
-                   "byte_size" => byte_size(body)
+                   "byte_size" => byte_size
                  }) do
             redirect(conn, to: "/ingest?job=#{job.id}")
           else
@@ -59,10 +59,6 @@ defmodule PhoenixLakeWeb.IngestPageController do
     conn
     |> put_flash(:error, "Pick a file and a table name")
     |> redirect(to: "/ingest")
-  end
-
-  defp content_sha(body) do
-    :crypto.hash(:sha256, body) |> Base.encode16(case: :lower)
   end
 
   defp short(id), do: String.replace_prefix(id, "job_", "#")

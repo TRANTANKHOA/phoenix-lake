@@ -1390,3 +1390,22 @@ specs:
     tests:
       - tests/test_api.py#API-087
       - tests/test_api.py#API-088
+
+  - id: SPEC-078
+    title: "Large uploads stream through the multipart path with an unchanged contract"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: verified
+      priority: p1
+      phase: 8
+    given: |
+      A parquet file larger than the 8MiB multipart threshold
+    when: |
+      A client posts it to /ingest, then posts the same bytes again
+    then:
+      - The load succeeds with the true row count — the API contract is identical to small files
+      - The app never holds the file whole: hashing folds chunk-wise and the bytes stream into S3 in 8MiB parts (aborted cleanly on failure, no orphaned parts)
+      - The re-post is a duplicate no-op — dedup holds at any size
+    tests:
+      - tests/test_api.py#API-089

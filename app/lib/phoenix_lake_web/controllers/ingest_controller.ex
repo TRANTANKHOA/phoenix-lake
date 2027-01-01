@@ -18,8 +18,10 @@ defmodule PhoenixLakeWeb.IngestController do
     table = params["table"]
 
     with :ok <- validate_table_name(table),
-         {:ok, body} <- File.read(path),
-         sha256 = content_sha256(body) do
+         # constant-memory pass: sha256 folds chunk-wise, the file is
+         # never held whole (Batch C) — also keeps the duplicate
+         # fast-path able to reject BEFORE staging anything
+         {:ok, sha256, byte_size} <- S3.hash_file(path) do
       # idempotency fast path: this exact content already landed in this
       # table — skip staging entirely and reference the original job
       case Catalog.find_loaded_file("landing", table, sha256) do
@@ -36,9 +38,9 @@ defmodule PhoenixLakeWeb.IngestController do
         {:error, :not_found} ->
           with {:ok, job} <- Jobs.enqueue_ingest(table) do
             key = S3.staging_key(job.id, filename)
-            ledger = %{"sha256" => sha256, "byte_size" => byte_size(body)}
+            ledger = %{"sha256" => sha256, "byte_size" => byte_size}
 
-            with :ok <- S3.put_object(key, body),
+            with :ok <- S3.stream_upload(key, path),
                  {:ok, job} <- Jobs.attach_source_and_dispatch(job, key, ledger) do
               conn
               |> put_status(:accepted)
@@ -71,10 +73,6 @@ defmodule PhoenixLakeWeb.IngestController do
          {:ok, job} <- Jobs.cancel(job) do
       json(conn, %{job_id: job.id, status: job.status})
     end
-  end
-
-  defp content_sha256(body) do
-    :crypto.hash(:sha256, body) |> Base.encode16(case: :lower)
   end
 
   defp original_status(job_id) do
