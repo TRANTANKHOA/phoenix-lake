@@ -1500,3 +1500,51 @@ class TestStreamingIngest:
             "database": "landing", "sql": f"SELECT count(*) AS n FROM landing.{table}",
             "timeout_ms": 30000})
         assert q["rows"] == [[n]]
+
+
+@pytest.mark.xfail(reason="SPEC-040 IdP interactive login not implemented (phase 2)",
+                   strict=False)
+class TestIdPLogin:
+    """Contract tests for the phase-2 interactive login (SPEC-040).
+
+    Written test-first against the proposed /v1/auth flow; endpoint names are
+    the proposal and move freely when the real design lands. They run against
+    the seeded dev service with no IdP configured, so they xfail on 404 until
+    the OAuth2/OIDC callback flow exists — un-xfail as part of that work.
+    """
+
+    def test_login_redirects_to_idp(self):
+        # id: API-090
+        r = requests.get(f"{BASE_URL}/auth/login", allow_redirects=False,
+                         timeout=TIMEOUT)
+        assert r.status_code in (302, 303)
+        location = r.headers.get("Location", "")
+        assert "authorize" in location
+
+    def test_callback_creates_user_from_idp_identity(self):
+        # id: API-091
+        s = requests.Session()
+        r = s.get(f"{BASE_URL}/auth/callback",
+                  params={"code": "stub-code", "state": "stub-state"},
+                  allow_redirects=False, timeout=TIMEOUT)
+        assert r.status_code in (302, 303)
+
+        # the user record was found or created from the IdP identity
+        r = s.get(f"{BASE_URL}/user/me", timeout=TIMEOUT)
+        assert r.status_code == 200
+        assert r.json()["user"]["email"]
+
+    def test_session_cookie_authenticates_subsequent_requests(self):
+        # id: API-092
+        s = requests.Session()
+        s.get(f"{BASE_URL}/auth/callback",
+              params={"code": "stub-code", "state": "stub-state"},
+              timeout=TIMEOUT)
+
+        # the cookie authenticates the next request without a bearer token
+        r = s.get(f"{BASE_URL}/user/me", timeout=TIMEOUT)
+        assert r.status_code == 200
+
+        # and without it the same surface is unauthenticated
+        r = requests.get(f"{BASE_URL}/user/me", timeout=TIMEOUT)
+        assert r.status_code == 401

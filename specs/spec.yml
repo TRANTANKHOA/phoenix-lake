@@ -694,9 +694,10 @@ specs:
     type: behavior
     aspect: auth
     attributes:
-      status: draft
+      status: test-first
       priority: p2
       phase: 2
+      note: contract tests API-090..092 are xfail'd pending the phase-2 OAuth2/OIDC implementation — un-xfail as part of that work
     given: |
       A browser user signs in via a configured provider such as Google or
       WorkOS or Okta
@@ -706,6 +707,10 @@ specs:
       - The user record is found or created from the IdP identity
       - IdP groups map to a local role
       - A session cookie authenticates subsequent requests
+    tests:
+      - tests/test_api.py#API-090
+      - tests/test_api.py#API-091
+      - tests/test_api.py#API-092
   - id: SPEC-041
     title: "Health remains publicly reachable"
     type: constraint
