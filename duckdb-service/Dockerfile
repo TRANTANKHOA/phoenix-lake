@@ -1,14 +1,13 @@
-# M1 Task 5 — real service build. Multi-stage: builder compiles the bundled
-# DuckDB amalgamation (slow) in a Cargo.lock-keyed layer so source-only
-# changes recompile just the service crate; runtime stays slim.
-FROM rust:1-slim AS builder
-
-RUN apt-get update && apt-get install -y cmake pkg-config build-essential && rm -rf /var/lib/apt/lists/*
+# M1 Task 5 — real service build. Multi-stage: the builder stage FROMs
+# the PREBUILT deps image (Dockerfile.builder, published to GHCR keyed
+# on the Cargo.lock hash by duckdb-builder-image.yml) so runners never
+# compile the bundled DuckDB amalgamation. The stub build below is a
+# cargo cache hit when the image matches the lockfile; only if the
+# image is stale/absent does it fall back to the full local compile.
+ARG BUILDER_IMAGE=ghcr.io/trantankhoa/phoenix-lake-duckdb-builder:latest
+FROM ${BUILDER_IMAGE} AS builder
 
 WORKDIR /app
-# Layer 1 (expensive, keyed ONLY on Cargo.lock): build every dependency
-# against a stub main — the bundled DuckDB amalgamation compiles here,
-# ~10-15 min cold, and source-only changes never bust this layer
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src && echo 'fn main() {}' > src/main.rs \
     && cargo build --release && rm -rf src

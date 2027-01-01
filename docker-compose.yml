@@ -68,6 +68,10 @@ services:
     build:
       context: ./duckdb-service
       dockerfile: Dockerfile
+      # prebuilt deps image (bundled-DuckDB compile lives there, not on
+      # runners); CI pins the lock-tag, local builds can override
+      args:
+        BUILDER_IMAGE: ${BUILDER_IMAGE:-ghcr.io/trantankhoa/phoenix-lake-duckdb-builder:latest}
       cache_from:
         - type=gha,scope=duckdb-service
       cache_to:
@@ -101,6 +105,8 @@ services:
     build:
       context: ./duckdb-service
       dockerfile: Dockerfile
+      args:
+        BUILDER_IMAGE: ${BUILDER_IMAGE:-ghcr.io/trantankhoa/phoenix-lake-duckdb-builder:latest}
     container_name: phoenix-lake-duckdb-2
     expose:
       - "6321"
