@@ -26,10 +26,12 @@
     }
     .back-nav a:hover { color: #fff; }
     .back-nav a::before { content: "\2190"; }
+    .back-nav a.spec::before { content: none; }
+    .back-nav a.spec { margin-left: 24px; }
   </style>
 </head>
 <body>
-<nav class="back-nav"><a href="index.html">Back to Documentation</a><button class="dark-toggle" onclick="toggleTheme()" aria-label="Toggle dark mode">🌙</button>
+<nav class="back-nav"><a href="index.html">Back to Documentation</a><a class="spec" href="spec.html">✅ Specs</a><button class="dark-toggle" onclick="toggleTheme()" aria-label="Toggle dark mode">🌙</button>
 </nav>
 <div id="swagger-ui"></div>
 <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
