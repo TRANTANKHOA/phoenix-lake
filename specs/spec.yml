@@ -1045,7 +1045,7 @@ specs:
     type: constraint
     aspect: auth
     attributes:
-      status: test-first
+      status: verified
       priority: p1
     given: |
       A principal is authenticated with any role (viewer, editor or admin)
@@ -1065,7 +1065,7 @@ specs:
     type: constraint
     aspect: auth
     attributes:
-      status: test-first
+      status: verified
       priority: p1
     parent: SPEC-060
     given: |
@@ -1084,7 +1084,7 @@ specs:
     type: constraint
     aspect: jobs
     attributes:
-      status: test-first
+      status: verified
       priority: p1
     given: |
       A query job exists for the reporting database, enqueued by an admin
@@ -1112,12 +1112,12 @@ specs:
       without an initialized session
     when: |
       A client sends a JSON-RPC request (message carrying an id) whose
-      method is outside the MCP set hermes implements, e.g. the
-      2026-07-28 server/discover negotiation probe
+      method is outside the MCP method set this server implements,
+      e.g. the 2026-07-28 server/discover negotiation probe
     then:
-      - The POST is answered synchronously with HTTP 200 and a JSON-RPC error body, not hermes' 202-then-stream
+      - The POST is answered synchronously with HTTP 200 and a JSON-RPC error body, not a 202-accepted-then-stream response
       - The error code is -32601 Method not found and the request id is echoed, letting probe-first clients fall back to legacy initialize
-      - Known methods, notifications and batches are unaffected and keep flowing through hermes
+      - Known methods, notifications and batches are unaffected and keep flowing through the streaming transport
     tests:
       - tests/test_api.py#API-068
       - tests/test_api.py#API-069
@@ -1213,13 +1213,14 @@ specs:
       priority: p1
       phase: 3
     given: |
-      A query job created by the async flip (read_only persisted on the
-      job row; the retry re-enqueue omits the Oban args copy)
+      A query job created by the async flip, whose flip response and job
+      payloads expose read_only: true (the flag is persisted on the job
+      row), and that has since been cancelled through the job API
     when: |
-      The job is cancelled and then retried through the job API
+      The cancelled job is retried through the job API
     then:
-      - The 202 flip response and the job payloads expose read_only: true
-      - The retried job re-executes and succeeds with read_only still true — the guarantee lives on the row, not the enqueue args
+      - The retried job re-executes and succeeds
+      - The retried job's payloads still expose read_only: true — the guarantee lives on the job row, not the enqueue arguments
     tests:
       - tests/test_api.py#API-078
 
