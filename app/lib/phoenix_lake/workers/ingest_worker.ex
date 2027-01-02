@@ -83,15 +83,31 @@ defmodule PhoenixLake.Workers.IngestWorker do
           _claimed ->
             case load_into_landing(id, key, table) do
               {:ok, %{rows: rows}} ->
-                sync_registry(table)
+                sync_registry(table, args["byte_size"] || 0)
                 refresh(job) |> Jobs.update_status("succeed", %{table: table, rows_ingested: rows})
                 :ok
 
               {:failed, reason} ->
-                release(sha256, id)
                 reason = to_string(reason)
-                refresh(job) |> Jobs.update_status("failed", %{error: reason})
-                {:error, reason}
+
+                if deterministic?(reason) do
+                  # poison file: park it where ops can inspect it and
+                  # skip the pointless retries — the content can never
+                  # load no matter how many times we try
+                  quarantine(key, id)
+                  release(sha256, id)
+
+                  refresh(job)
+                  |> Jobs.update_status("failed", %{
+                    error: reason <> " — file moved to quarantine/#{id}/"
+                  })
+
+                  {:cancel, :quarantined}
+                else
+                  release(sha256, id)
+                  refresh(job) |> Jobs.update_status("failed", %{error: reason})
+                  {:error, reason}
+                end
 
               {:cancelled, _reason} ->
                 release(sha256, id)
@@ -257,6 +273,32 @@ defmodule PhoenixLake.Workers.IngestWorker do
     String.contains?(reason, "already exists")
   end
 
+  # deterministic load failures — retrying can never succeed, so the
+  # file is quarantined instead of re-attempted. Anything else (service
+  # restarts, timeouts) keeps the normal retry path.
+  defp deterministic?(reason) when is_binary(reason) do
+    String.contains?(reason, "incompatible schema") or
+      String.contains?(reason, "No magic bytes") or
+      String.contains?(reason, "Parser Error")
+  end
+
+  # best-effort server-side move staging/<job>/<file> ->
+  # quarantine/<job>/<file>; failures log but never crash the worker
+  defp quarantine(source_key, _job_id) do
+    qkey = String.replace_prefix(source_key, "staging/", "quarantine/")
+
+    case PhoenixLake.S3.copy_object(source_key, qkey) do
+      :ok ->
+        PhoenixLake.S3.delete_object(source_key)
+        Logger.info("quarantined #{source_key} -> #{qkey}")
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("quarantine failed for #{source_key}: #{reason}")
+        :ok
+    end
+  end
+
   defp s3_uri(source_key) do
     cfg = Application.get_env(:phoenix_lake, :s3, [])
     bucket = Keyword.get(cfg, :bucket, "phoenix-lake")
@@ -270,7 +312,10 @@ defmodule PhoenixLake.Workers.IngestWorker do
   # current DuckLake snapshot. Creates the registry row on first load
   # (auto-registration). Best-effort: a sync failure never fails the
   # ingest — the data is loaded; the next successful load re-syncs.
-  defp sync_registry(table) do
+  # loaded_bytes: the staged file's size (from the job ledger) — the
+  # registry tracks size_bytes as the running sum of loaded file bytes,
+  # so table stats show real numbers instead of hiding a zero
+  defp sync_registry(table, loaded_bytes) do
     with {:ok, cols} <- table_columns(table),
          {:ok, count} <- live_count(table) do
       columns =
@@ -280,11 +325,18 @@ defmodule PhoenixLake.Workers.IngestWorker do
 
       case Catalog.get_table("landing", table) do
         {:ok, row} ->
-          Catalog.update_table(row, attrs)
+          Catalog.update_table(
+            row,
+            Map.put(attrs, "size_bytes", (row.size_bytes || 0) + loaded_bytes)
+          )
 
         {:error, :not_found} ->
-          Catalog.create_table(Map.put(attrs, "name", table) |> Map.put("database", "landing"))
-      end
+          Catalog.create_table(
+            Map.put(attrs, "name", table)
+            |> Map.put("database", "landing")
+            |> Map.put("size_bytes", loaded_bytes)
+          )
+        end
     else
       reason ->
         Logger.warning("registry sync skipped for landing.#{table}: #{inspect(reason)}")

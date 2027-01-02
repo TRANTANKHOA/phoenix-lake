@@ -110,6 +110,32 @@ defmodule PhoenixLake.S3 do
     end
   end
 
+  @doc """
+  Server-side copy (x-amz-copy-source) — moves bytes without streaming
+  them through the app. Used to quarantine poison files.
+  """
+  def copy_object(src, dst) when is_binary(src) and is_binary(dst) do
+    cfg = Application.get_env(:phoenix_lake, :s3, [])
+    bucket = Keyword.get(cfg, :bucket, "phoenix-lake")
+    headers = [{"x-amz-copy-source", "/" <> bucket <> "/" <> src}]
+
+    case signed(:put, object_url(dst), headers, "")
+         |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do
+      {:ok, %Finch.Response{status: status, body: body}} when status in 200..299 ->
+        if String.contains?(body, "<Error>") do
+          {:error, "s3 copy #{src} -> #{dst}: #{body}"}
+        else
+          :ok
+        end
+
+      {:ok, %Finch.Response{status: status, body: body}} ->
+        {:error, "s3 copy #{src} -> #{dst} -> #{status}: #{body}"}
+
+      {:error, reason} ->
+        {:error, "s3 unreachable: #{inspect(reason)}"}
+    end
+  end
+
   def delete_object(key) when is_binary(key) do
     case signed(:delete, object_url(key), [], "")
          |> Finch.request(FinchClient, receive_timeout: @receive_timeout) do

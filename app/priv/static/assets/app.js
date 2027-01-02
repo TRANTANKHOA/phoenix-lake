@@ -84,6 +84,20 @@
   markNav();
   window.addEventListener("phx:page-loading-stop", markNav);
 
+  // /jobs#job_<id>: expand that row's detail (fragments never reach the
+  // server, so this is client-side; guarded so a second fire can't
+  // collapse it)
+  var expandFromHash = function () {
+    var hash = window.location.hash;
+    if (!hash.startsWith("#job_")) return;
+    var row = document.getElementById(hash.slice(1));
+    if (row && !row.querySelector(".job-detail")) {
+      row.querySelector("button[phx-click='toggle']")?.click();
+    }
+  };
+  expandFromHash();
+  window.addEventListener("phx:page-loading-stop", expandFromHash);
+
   // login page: autofocus the token field on EVERY render (the HTML
   // autofocus attr only fires on the initial load, not after a failed
   // login re-render — UX review P2)

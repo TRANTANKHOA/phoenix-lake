@@ -148,8 +148,10 @@ defmodule PhoenixLake.MCP.Tools do
          {:ok, _db} <- fetch_database(database) do
       # fetch_database validates the name against the catalog before it
       # is interpolated into the table-function argument
+      # changes is a MAP — cast to VARCHAR or the service serializes the
+      # Rust debug repr ("OrderedMap([(Text(...))])") into the response
       sql = """
-      SELECT snapshot_id, snapshot_time, schema_version, changes
+      SELECT snapshot_id, snapshot_time, schema_version, changes::VARCHAR AS changes
       FROM ducklake_snapshots('#{database}')
       ORDER BY snapshot_id
       """
@@ -455,7 +457,9 @@ defmodule PhoenixLake.MCP.Tools do
   # a snapshot row as the engine returns it: [id, micros, schema_version,
   # changes] — changes is DuckLake's commit summary stringified by the
   # service's JSON encoder; the table names in it are the useful part
-  @changes_table ~r/Text\("main\.([a-zA-Z0-9_]+)"\)/s
+  # matches the VARCHAR form of the changes map:
+  # {tables_created=[main.debtors], tables_inserted_into=[main.payments]}
+  @changes_table ~r/main\.([a-zA-Z0-9_]+)/s
 
   defp shape_snapshot([id, time, schema_version, changes]) do
     %{

@@ -1437,3 +1437,24 @@ specs:
       - A stack without configured credentials keeps the anonymous fallback (client signs nothing; service creates no secret)
     tests:
       - tests/test_api.py#API-089
+
+  - id: SPEC-080
+    title: "Poison files are quarantined, not retried"
+    type: behavior
+    aspect: ingest
+    attributes:
+      status: verified
+      priority: p2
+      phase: 8
+    given: |
+      An uploaded file that can never load (invalid parquet, schema
+      incompatible with the table)
+    when: |
+      The ingest job fails on it
+    then:
+      - The staged bytes move server-side to quarantine/<job_id>/ and are removed from staging — inspectable, storage-safe
+      - The registry job is failed with the cause plus the quarantine location; the dedup claim is released
+      - The Oban job is cancelled at attempt 1 — deterministic failures never burn retries
+      - Transient failures (service restarts, timeouts) keep the normal retry path and are not quarantined
+    tests:
+      - app/test/phoenix_lake/workers/ingest_worker_test.exs
