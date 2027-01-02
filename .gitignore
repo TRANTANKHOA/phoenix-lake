@@ -264,3 +264,16 @@ docs/index.html
 # Archify diagram artifacts: rendered by scripts/render_pages.py diagrams
 # (sources = docs-src/diagrams/*.json; viewer JS shared into archify-runtime.js)
 docs/diagrams/
+docs/project-structure.html
+docs/implementation-hierarchy.html
+docs/ui-design.html
+docs/mcp-server.html
+docs/m2-auth.html
+docs/m3-mcp.html
+docs/m4-ui.html
+docs/first-green-run.html
+docs/validation.html
+docs/control-plane-notes.html
+docs/partitioning.html
+docs/docs-audit.html
+docs/docs-fixes.html
