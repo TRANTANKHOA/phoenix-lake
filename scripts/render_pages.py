@@ -223,15 +223,16 @@ def render_page(site, page, root):
     content = "\n\n".join(render_block(b, page.get("page", "?")) for b in page["blocks"])
     has_mermaid = 'class="mermaid"' in content
     subtitle = f'<p class="subtitle">{page["subtitle"]}</p>\n' if page.get("subtitle") else ""
-    nav = site["nav"]
+    nav = site.get("nav", "")
     active = page.get("active")
-    if active:
+    if active and nav:
         nav = nav.replace(f'<a href="{active}"', f'<a class="active" href="{active}"', 1)
     html = (
         site["template"]
-        .replace("__MERMAID_HEAD__", site["mermaid_head"] if has_mermaid else "")
-        .replace("__MERMAID_TAIL__", site["mermaid_tail"] if has_mermaid else "")
+        .replace("__MERMAID_HEAD__", site.get("mermaid_head", "") if has_mermaid else "")
+        .replace("__MERMAID_TAIL__", site.get("mermaid_tail", "") if has_mermaid else "")
         .replace("__TITLE__", page["title"])
+        .replace("__HEAD__", page.get("head_html", ""))
         .replace("__NAV__", nav)
         .replace("__H1__", page.get("h1", page["title"].split(" — ")[0]))
         .replace("__SUBTITLE__", subtitle)
@@ -310,6 +311,22 @@ def cmd_diagrams(args):
         if dtype not in DIAGRAM_TYPES:
             raise SystemExit(f"FAIL {cand.name}: diagram_type `{dtype}` is not an archify diagram type "
                              f"({', '.join(DIAGRAM_TYPES)})")
+        # revision: "HEAD" convention — evidence pinned to the commit being
+        # deployed, so a shallow CI checkout always satisfies verification
+        # and the committed candidate never needs per-commit churn.
+        repo = doc.get("meta") or {}
+        if isinstance(repo.get("repository"), dict) and repo["repository"].get("revision") == "HEAD":
+            head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True)
+            if head.returncode != 0:
+                raise SystemExit(f"FAIL {cand.name}: revision HEAD but {root} is not a git repo")
+            repo["repository"]["revision"] = head.stdout.strip()
+            staged = dsrc / (cand.stem + ".render-tmp.json")
+            staged.write_text(json.dumps(doc, ensure_ascii=False))
+            cand_for_gates = staged
+        else:
+            staged = None
+            cand_for_gates = cand
         out = outdir / (cand.stem + ".html")
         # The output path OWNS its check evidence (archify sidecars): a stale
         # sidecar from a previous failed run poisons every later check at
@@ -317,10 +334,14 @@ def cmd_diagrams(args):
         for sidecar in outdir.glob(cand.stem + ".*"):
             if sidecar.suffix == ".json" and sidecar != runtime_path:
                 sidecar.unlink()
-        run_json(["node", str(arch), "validate", dtype, str(cand), "--json", "--repo-root", str(root)],
-                 f"archify validate {cand.name}")
-        run_json(["node", str(arch), "render", dtype, str(cand), str(out), "--repo-root", str(root)],
-                 f"archify render {cand.name}")
+        try:
+            run_json(["node", str(arch), "validate", dtype, str(cand_for_gates), "--json", "--repo-root", str(root)],
+                     f"archify validate {cand.name}")
+            run_json(["node", str(arch), "render", dtype, str(cand_for_gates), str(out), "--repo-root", str(root)],
+                     f"archify render {cand.name}")
+        finally:
+            if staged is not None:
+                staged.unlink(missing_ok=True)
         # Upstream gates run on the SELF-CONTAINED artifact: browser-check
         # loads artifacts in isolation (no sibling files), so after the
         # runtime split its sandbox would 404 the src and fail spuriously.
@@ -355,7 +376,7 @@ def cmd_render(args):
             raise SystemExit(f"FAIL page JSON missing `page` (file for docs-src/{name}.json?)")
         for b in page.get("blocks", []):
             _require(b, "block", name)
-        if page.get("active") and f'href="{page["active"]}"' not in site["nav"]:
+        if page.get("active") and site.get("nav") and f'href="{page["active"]}"' not in site["nav"]:
             print(f"WARN {name}: active `{page['active']}` not found in site nav")
     for page in pages:
         name = page["page"]
@@ -375,9 +396,8 @@ def cmd_render(args):
 def cmd_validate(args):
     root = pathlib.Path(args.root).resolve()
     site, pages = site_and_pages(root)
-    for key in ("template", "nav"):
-        if not str(site.get(key) or "").strip():
-            raise SystemExit(f"FAIL site.json missing `{key}`")
+    if not str(site.get("template") or "").strip():
+        raise SystemExit("FAIL site.json missing `template`")
     diagram_names = {f.stem for f in (root / "docs-src" / "diagrams").glob("*.json")} \
         if (root / "docs-src" / "diagrams").is_dir() else set()
     n_blocks = 0

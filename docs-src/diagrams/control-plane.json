@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/TRANTANKHOA/phoenix-lake",
       "provider": "github",
-      "revision": "660024b1e0462549e731961a81d8a0158c7e9cc2"
+      "revision": "HEAD"
     }
   },
   "components": [
