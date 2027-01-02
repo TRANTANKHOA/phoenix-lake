@@ -37,11 +37,19 @@ jobs:
             --home index.html \
             --source https://github.com/TRANTANKHOA/phoenix-lake/blob/main/specs/spec.yml
 
-      # Single-sourced chapter pages (architecture/ md is canonical; the
-      # manifest in render_docs.py lists which docs/ pages are generated
-      # and therefore gitignored — the renderer warns if a target is not).
-      - name: Render generated docs pages
-        run: python3 scripts/render_docs.py render
+      # Archify diagrams: validate + render each docs-src/diagrams/*.json
+      # candidate through the vendored shared runtime (tools/archify, pinned
+      # by render_pages.py), share the ~450KB viewer JS into ONE
+      # docs/diagrams/archify-runtime.js, browser-check the self-contained
+      # form. A broken candidate fails the deploy. ui.html/api.html remain
+      # deliberately hand-built (mockup artifact / Swagger wrapper).
+      - name: Publish archify diagrams (shared runtime)
+        run: python3 scripts/render_pages.py --root . diagrams
+
+      # Docs pages: docs-src/*.json is the only hand-edited source; rendered
+      # pages and docs/diagrams/ are deploy-only (gitignored).
+      - name: Render docs pages
+        run: python3 scripts/render_pages.py --root . render
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

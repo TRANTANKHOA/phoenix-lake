@@ -240,3 +240,14 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 [data-theme="dark"] .dark-toggle:hover { background: #334155; }
 
 @media (max-width: 768px) { body { padding: 16px; } main { max-width: 100%; } .split-grid { grid-template-columns: 1fr; } .decision-grid { grid-template-columns: 1fr; } .meta-cell { border-right: none; border-bottom: 1px solid #e2e8f0; } .meta-cell:last-child { border-bottom: none; } .site-nav { gap: 4px 8px; } }
+
+/* archify diagram embeds (shared viewer runtime: docs/diagrams/archify-runtime.js) */
+.diagram-embed { border: 1px solid #e2e8f0; border-radius: 10px; padding: 0; margin: 16px 0; overflow: hidden; background: #f8fafc; }
+.diagram-embed iframe { display: block; width: 100%; border: 0; }
+.diagram-embed figcaption { padding: 6px 12px; font-size: 12px; border-top: 1px solid #e2e8f0; }
+.diagram-embed figcaption a { color: #0369a1; text-decoration: none; }
+.diagram-embed figcaption a:hover { text-decoration: underline; }
+.diagram-link { font-size: 14px; margin: 12px 0; }
+.diagram-link a { color: #0369a1; text-decoration: none; font-weight: 600; }
+[data-theme="dark"] .diagram-embed { background: #1e293b; border-color: #334155; }
+[data-theme="dark"] .diagram-embed figcaption { border-color: #334155; color: #94a3b8; }

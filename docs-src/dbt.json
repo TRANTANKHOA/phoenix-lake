@@ -1,0 +1,404 @@
+{
+  "blocks": [
+    {
+      "type": "comment",
+      "text": "<!-- Single-sourced: this file generates docs/dbt.html via scripts/render_docs.py.\n     Git-synced workflow SVG ported from the hand page 2026-12-19; the page's\n     code blocks mirror the md fences. Edit HERE, never in docs/. -->"
+    },
+    {
+      "type": "paragraph",
+      "text": "Users bring their own dbt models via a Git-synced workflow. The platform provides the execution environment; the user provides the SQL."
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"diagram\">\n  <p class=\"diagram-title\">Git-synced dbt workflow</p>\n  <svg viewBox=\"0 0 800 180\" xmlns=\"http://www.w3.org/2000/svg\">\n    <!-- User's Repo -->\n    <rect x=\"20\" y=\"30\" width=\"140\" height=\"120\" rx=\"8\" fill=\"#f8fafc\" stroke=\"#e2e8f0\" stroke-width=\"1\"/>\n    <text x=\"90\" y=\"55\" font-size=\"12\" fill=\"#1e293b\" font-weight=\"600\" text-anchor=\"middle\">User's Repo</text>\n    <text x=\"90\" y=\"75\" font-size=\"10\" fill=\"#64748b\" text-anchor=\"middle\">GitHub / GitLab</text>\n    <text x=\"90\" y=\"100\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">dbt_project.yml</text>\n    <text x=\"90\" y=\"115\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">ducklake.yml</text>\n    <text x=\"90\" y=\"130\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">models/*.sql</text>\n    \n    <!-- Arrow -->\n    <line x1=\"170\" y1=\"90\" x2=\"220\" y2=\"90\" stroke=\"#64748b\" stroke-width=\"1.5\" marker-end=\"url(#arrowhead)\"/>\n    <text x=\"195\" y=\"80\" font-size=\"9\" fill=\"#64748b\" text-anchor=\"middle\">push</text>\n    \n    <!-- Phoenix -->\n    <rect x=\"220\" y=\"30\" width=\"120\" height=\"120\" rx=\"8\" fill=\"#ede9fe\" stroke=\"#c4b5fd\" stroke-width=\"1\"/>\n    <text x=\"280\" y=\"55\" font-size=\"12\" fill=\"#7c3aed\" font-weight=\"600\" text-anchor=\"middle\">Phoenix</text>\n    <text x=\"280\" y=\"75\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">validate</text>\n    <text x=\"280\" y=\"90\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">enqueue job</text>\n    <text x=\"280\" y=\"105\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">generate</text>\n    <text x=\"280\" y=\"118\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">profiles.yml</text>\n    \n    <!-- Arrow -->\n    <line x1=\"350\" y1=\"90\" x2=\"400\" y2=\"90\" stroke=\"#64748b\" stroke-width=\"1.5\" marker-end=\"url(#arrowhead)\"/>\n    \n    <!-- DuckDB Worker -->\n    <rect x=\"400\" y=\"30\" width=\"140\" height=\"120\" rx=\"8\" fill=\"#dbeafe\" stroke=\"#93c5fd\" stroke-width=\"1\"/>\n    <text x=\"470\" y=\"55\" font-size=\"12\" fill=\"#1d4ed8\" font-weight=\"600\" text-anchor=\"middle\">DuckDB Worker</text>\n    <text x=\"470\" y=\"75\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">clone repo</text>\n    <text x=\"470\" y=\"90\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">dbt run</text>\n    <text x=\"470\" y=\"105\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">write Parquet</text>\n    <text x=\"470\" y=\"118\" font-size=\"9\" fill=\"#475569\" text-anchor=\"middle\">publish snapshot</text>\n    \n    <!-- Arrow -->\n    <line x1=\"550\" y1=\"90\" x2=\"600\" y2=\"90\" stroke=\"#64748b\" stroke-width=\"1.5\" marker-end=\"url(#arrowhead)\"/>\n    \n    <!-- DuckLake Catalogs -->\n    <rect x=\"600\" y=\"30\" width=\"180\" height=\"120\" rx=\"8\" fill=\"#f0fdf4\" stroke=\"#86efac\" stroke-width=\"1\"/>\n    <text x=\"690\" y=\"55\" font-size=\"12\" fill=\"#166534\" font-weight=\"600\" text-anchor=\"middle\">DuckLake Catalogs</text>\n    <text x=\"690\" y=\"80\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">landing (source)</text>\n    <text x=\"690\" y=\"100\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">refining (output)</text>\n    <text x=\"690\" y=\"120\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">reporting (output)</text>\n  </svg>\n</div>"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "How it works"
+    },
+    {
+      "type": "paragraph",
+      "text": "A user connects a GitHub or GitLab repository containing a standard dbt project. The platform pulls the repo and runs `dbt run` inside an Oban worker — **no local DuckDB**. A thin custom adapter submits each model's compiled SQL to the DuckDB service over HTTP, which executes it and writes results to the refining or reporting catalog. Users get the full dbt experience — version control, PRs, CI, `dbt docs`, lineage — while the platform handles execution and storage."
+    },
+    {
+      "type": "code",
+      "lang": "",
+      "text": "User's repo (GitHub/GitLab)\n  └── dbt_project.yml\n  └── models/\n      └── staging/        ← sources from landing\n      └── marts/          ← outputs to refining\n      └── reporting/      ← outputs to reporting (external materialization)"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "User-facing setup"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "User connects their GitHub/GitLab repo via the Phoenix UI (OAuth or deploy key)."
+        },
+        {
+          "text": "User selects which branch to sync (default: `main`)."
+        },
+        {
+          "text": "Platform clones the repo and validates the dbt project against the enforced template (see validation below)."
+        },
+        {
+          "text": "Platform provisions catalogs from the template and triggers the first run."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "The three catalogs (landing, refining, reporting) are created automatically by the platform from the template YAML."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Template YAML"
+    },
+    {
+      "type": "paragraph",
+      "text": "Every dbt project must include a `ducklake.yml` at the repo root. This file defines the three layers and is the source of truth for catalog provisioning. The platform reads it and creates the catalogs accordingly."
+    },
+    {
+      "type": "code",
+      "lang": "yaml",
+      "text": "# ducklake.yml\nlayers:\n  landing:\n    description: \"Raw validated data from ingestion\"\n    retention_days: 90\n    partition_columns:\n      - name: year\n        expression: \"year(ordered_at)\"\n      - name: month\n        expression: \"month(ordered_at)\"\n      - name: day\n        expression: \"day(ordered_at)\"\n\n  refining:\n    description: \"Transformed and enriched data\"\n    retention_days: 180\n    partition_columns:\n      - name: year\n        expression: \"year(ordered_at)\"\n      - name: month\n        expression: \"month(ordered_at)\"\n\n  reporting:\n    description: \"Materialized aggregations for consumption\"\n    retention_days: 30\n    partition_columns: []"
+    },
+    {
+      "type": "paragraph",
+      "text": "**Field reference:**"
+    },
+    {
+      "type": "table",
+      "header": [
+        "Field",
+        "Required",
+        "Description"
+      ],
+      "rows": [
+        [
+          "`layers.<name>.description`",
+          "yes",
+          "Human-readable description shown in the UI"
+        ],
+        [
+          "`layers.<name>.retention_days`",
+          "no",
+          "Snapshot retention policy (default: 90)"
+        ],
+        [
+          "`layers.<name>.partition_columns`",
+          "no",
+          "Partition columns applied during writes"
+        ]
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "The platform uses this file to:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Create the three DuckLake catalogs in Postgres with the correct S3 data paths."
+        },
+        {
+          "text": "Set snapshot retention policies per catalog."
+        },
+        {
+          "text": "Validate that dbt models write to the correct layer with the expected partition structure."
+        },
+        {
+          "text": "Generate the `profiles.yml` pointing dbt at the DuckDB service over HTTP (see [Platform execution](#platform-execution))."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Template validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "When a dbt project is registered (and on each subsequent sync), the platform validates it against the enforced template:"
+    },
+    {
+      "type": "paragraph",
+      "text": "**`ducklake.yml` validation:**"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "**File exists** at the repo root and is valid YAML."
+        },
+        {
+          "text": "**All three layers are defined** — `landing`, `refining`, `reporting`."
+        },
+        {
+          "text": "**Required fields present** — each layer has a `description`."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "**dbt project validation:**"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "**`dbt_project.yml` exists** and is parseable."
+        },
+        {
+          "text": "**All `source()` references target `landing`** — models may only read from the landing catalog. Cross-catalog reads from refining or reporting are not allowed as sources."
+        },
+        {
+          "text": "**All `ref()` outputs target `refining` or `reporting`** — models write to one of the two downstream catalogs. Writes to landing are not allowed."
+        },
+        {
+          "text": "**Reporting models use `external` materialization** — models targeting reporting must write Parquet to `s3://<bucket>/reporting/...` via the `external` materialization strategy."
+        },
+        {
+          "text": "**No hardcoded S3 paths or credentials** — the platform injects S3 secrets and data paths; user models must not reference them directly."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "If validation fails, the project is rejected with a clear error message explaining which rule was violated and how to fix it. The project is not run until it passes validation."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Platform execution"
+    },
+    {
+      "type": "paragraph",
+      "text": "When a run is triggered (by git push, webhook, cron schedule, or manual trigger):"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "Phoenix enqueues an Oban job on the `transform` queue (unique by project_id, replace args if pending). If a dbt run is already active for this project, the new push replaces the waiting job's args — latest push always wins."
+        },
+        {
+          "text": "The worker clones or pulls the user's repo to a temporary directory."
+        },
+        {
+          "text": "The worker validates the project against the template (same checks as registration). If validation fails, the job fails immediately with a clear error."
+        },
+        {
+          "text": "The worker generates a `profiles.yml` that points dbt at the DuckDB service over HTTP using a thin custom adapter (a small fork of `dbt-duckdb` that overrides only the connection layer): ```yaml default: outputs: dev: type: duckdb_service        # custom adapter (dbt-duckdb fork) host: duckdb-service         # DuckDB service HTTP endpoint port: 8080 # S3 credentials and data paths are injected by the service; the service # has all three DuckLake catalogs (landing, refining, reporting) ATTACHed. ``` Because the service has all three catalogs ATTACHed, `source('landing', ...)` and `ref()` resolve to catalog-qualified names the service routes correctly — there is no per-run `dbname` switch. The adapter inherits all of `dbt-duckdb`'s semantics (DuckDB dialect, DuckLake `ATTACH`, `external` materialization) and only swaps the transport: it submits compiled SQL over HTTP instead of opening a local DuckDB connection."
+        },
+        {
+          "text": "The worker runs `dbt run` (or `dbt build` for models + tests). The custom adapter submits each model's SQL to the DuckDB service over HTTP. The service executes it against the ATTACHed DuckLake catalogs and serializes writes through its per-table writer queue."
+        },
+        {
+          "text": "dbt reads from `landing` via `source()`, writes to `refining` or `reporting` via `ref()` or `external` materialization."
+        },
+        {
+          "text": "Each model write publishes a new snapshot in the target catalog — same write-then-publish invariant as ingestion."
+        },
+        {
+          "text": "Worker records success/failure, broadcasts results over PubSub, and cleans up the temporary directory."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "**Key architectural decision:** The Oban worker is stateless — it runs `dbt` but **no local DuckDB**. All compute happens in the long-running DuckDB service. A thin custom dbt adapter is the only bridge: it submits compiled SQL over HTTP and returns results. DuckDB is never embedded in the BEAM or the Oban worker."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "dbt project conventions"
+    },
+    {
+      "type": "paragraph",
+      "text": "Users follow these conventions so the platform can run their project without custom configuration:"
+    },
+    {
+      "type": "paragraph",
+      "text": "**Sources point at landing:**"
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "-- models/staging/stg_orders.sql\n{{ config(materialized='view') }}\n\nselect * from {{ source('landing', 'orders') }}"
+    },
+    {
+      "type": "paragraph",
+      "text": "**dbt_project.yml maps catalogs:**"
+    },
+    {
+      "type": "code",
+      "lang": "yaml",
+      "text": "name: 'my_project'\nversion: '1.0.0'\n\nmodels:\n  my_project:\n    staging:\n      +schema: landing\n    marts:\n      +schema: refining"
+    },
+    {
+      "type": "paragraph",
+      "text": "**Reporting models use external materialization:**"
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "-- models/reporting/daily_revenue.sql\n{{ config(\n    materialized='external',\n    location='s3://<bucket>/reporting/daily_revenue/',\n    format='parquet',\n    partition_by=['year', 'month']\n) }}\n\nselect\n  date_trunc('day', ordered_at) as day,\n  sum(amount) as total_revenue\nfrom {{ ref('fct_orders') }}\ngroup by 1"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What the platform controls"
+    },
+    {
+      "type": "table",
+      "header": [
+        "Concern",
+        "Owner"
+      ],
+      "rows": [
+        [
+          "DuckDB version and extensions",
+          "Platform"
+        ],
+        [
+          "S3 credentials and secrets",
+          "Platform"
+        ],
+        [
+          "DuckLake catalog connections",
+          "Platform"
+        ],
+        [
+          "profiles.yml generation",
+          "Platform"
+        ],
+        [
+          "Execution isolation and resource limits",
+          "Platform"
+        ],
+        [
+          "Scheduling and retry logic",
+          "Platform"
+        ],
+        [
+          "Model SQL and business logic",
+          "User"
+        ],
+        [
+          "dbt_project.yml and model structure",
+          "User"
+        ],
+        [
+          "Git repo and version control",
+          "User"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Isolation and resource limits"
+    },
+    {
+      "type": "paragraph",
+      "text": "Each dbt run executes in an Oban worker that submits SQL to the long-running DuckDB service (there is no per-run DuckDB process):"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Memory cap** — the DuckDB service enforces `DUCKDB_MEMORY_LIMIT` per query so a heavy model cannot exhaust the service (or its container)."
+        },
+        {
+          "text": "**Timeout** — Oban job timeout kills runaway runs; the user can configure a per-project timeout in the UI (default: 30 minutes)."
+        },
+        {
+          "text": "**One writer per table** — the platform serializes writes to the same partition of the same table, preventing concurrent dbt runs from conflicting."
+        },
+        {
+          "text": "**Temp directory cleanup** — the cloned repo and any local artifacts are deleted after each run, regardless of success or failure."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Failure handling"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**dbt run fails** — the Oban job records the error, broadcasts it via PubSub, and surfaces it in the LiveView UI. No partial writes are published (dbt atomicity per model)."
+        },
+        {
+          "text": "**Git pull fails** — the job retries with backoff; after 3 consecutive failures, the user is notified."
+        },
+        {
+          "text": "**Schema mismatch** — if a model reads from a landing table whose schema has changed, dbt fails with a clear error. The user fixes the model and pushes a new commit."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Scheduling and test results"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Triggers** — runs start on git push/webhook, a manual trigger from the UI, or a per-project cron schedule. The cron expression is editable in the project's dbt settings page (LiveView), stored on the project row, and enforced by Oban's cron engine. Default is manual-only (no schedule), so nothing runs until the user opts in."
+        },
+        {
+          "text": "**`dbt build` tests** — when a run uses `dbt build`, model tests execute after each model. Pass/fail/skip counts and per-test failure messages are captured from dbt's run-artifacts JSON, stored on the job row, and surfaced in the run-detail LiveView (a Tests tab alongside Models). A failing test blocks that model's downstream publishes per dbt's default indirect-selection semantics; the user sees which tests failed and against which rows."
+        },
+        {
+          "text": "**Run history** — each run's status, duration, models built, and test results are retained per project and shown in a runs list, with the latest outcome broadcast over PubSub for live updates."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Incremental models"
+    },
+    {
+      "type": "paragraph",
+      "text": "dbt Core v2 (Fusion) supports incremental strategies (`merge`, `append`, `delete+insert`, `microbatch`) on DuckLake tables. The platform supports these out of the box — no special configuration needed. `microbatch` is particularly effective for partitioned DuckLake tables."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What is not supported (yet)"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**dbt sources from refining/reporting** — users can only source from landing. Cross-layer dependencies (refining → reporting) use `ref()` instead."
+        }
+      ]
+    }
+  ],
+  "page": "dbt",
+  "title": "dbt Integration — Phoenix Lake",
+  "subtitle": "Users bring their own dbt models via Git-synced repos. The platform provides the execution environment; the user provides the SQL.",
+  "active": "dbt.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/dbt.json",
+  "source_name": "docs-src/dbt.json"
+}

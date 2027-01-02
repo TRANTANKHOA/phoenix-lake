@@ -260,3 +260,7 @@ docs/auth.html
 docs/glossary.html
 docs/deployment.html
 docs/index.html
+
+# Archify diagram artifacts: rendered by scripts/render_pages.py diagrams
+# (sources = docs-src/diagrams/*.json; viewer JS shared into archify-runtime.js)
+docs/diagrams/

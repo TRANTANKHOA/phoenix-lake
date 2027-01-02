@@ -1,0 +1,144 @@
+{
+  "blocks": [
+    {
+      "type": "comment",
+      "text": "<!-- Single-sourced: this file generates docs/scaling.html via scripts/render_docs.py.\n     Raw HTML blocks below are the hand page's diagram/cards, ported 2026-12-19\n     during two-way reconciliation (HTML-only facts merged in; they pass through\n     the renderer verbatim). Edit HERE, never in docs/. -->"
+    },
+    {
+      "type": "paragraph",
+      "text": "This design is a deliberate bet that one machine is enough for the data plane. That bet is correct far more often than people assume, but it has real edges. Knowing where they are is the difference between \"elegantly simple\" and \"painted into a corner\"."
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"diagram\">\n  <p class=\"diagram-title\">Scaling model — reads auto-scale, writes are serialized</p>\n  <svg viewBox=\"0 0 800 280\" xmlns=\"http://www.w3.org/2000/svg\">\n    <defs>\n      <marker id=\"arrowScale\" markerWidth=\"10\" markerHeight=\"7\" refX=\"9\" refY=\"3.5\" orient=\"auto\">\n        <polygon points=\"0 0, 10 3.5, 0 7\" fill=\"#64748b\"/>\n      </marker>\n    </defs>\n    \n    <!-- Read path (auto-scale) -->\n    <rect x=\"20\" y=\"20\" width=\"760\" height=\"120\" rx=\"8\" fill=\"#f0fdf4\" stroke=\"#86efac\" stroke-width=\"1\"/>\n    <text x=\"30\" y=\"40\" font-size=\"11\" fill=\"#166534\" font-weight=\"600\">READS — Auto-scale (HPA/ECS)</text>\n    \n    <!-- Load Balancer -->\n    <rect x=\"40\" y=\"55\" width=\"100\" height=\"50\" rx=\"6\" fill=\"#166534\"/>\n    <text x=\"90\" y=\"76\" font-size=\"10\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">Load Balancer</text>\n    <text x=\"90\" y=\"92\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">CPU > 70% → scale up</text>\n    \n    <!-- DuckDB containers -->\n    <rect x=\"180\" y=\"55\" width=\"80\" height=\"50\" rx=\"6\" fill=\"#1d4ed8\"/>\n    <text x=\"220\" y=\"76\" font-size=\"9\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">DuckDB 1</text>\n    <text x=\"220\" y=\"90\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">read-only</text>\n    \n    <rect x=\"280\" y=\"55\" width=\"80\" height=\"50\" rx=\"6\" fill=\"#1d4ed8\"/>\n    <text x=\"320\" y=\"76\" font-size=\"9\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">DuckDB 2</text>\n    <text x=\"320\" y=\"90\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">read-only</text>\n    \n    <rect x=\"380\" y=\"55\" width=\"80\" height=\"50\" rx=\"6\" fill=\"#1d4ed8\"/>\n    <text x=\"420\" y=\"76\" font-size=\"9\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">DuckDB 3</text>\n    <text x=\"420\" y=\"90\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">read-only</text>\n    \n    <!-- Arrows from LB to containers -->\n    <line x1=\"140\" y1=\"80\" x2=\"180\" y2=\"80\" stroke=\"#64748b\" stroke-width=\"1\" marker-end=\"url(#arrowScale)\"/>\n    <line x1=\"140\" y1=\"80\" x2=\"280\" y2=\"80\" stroke=\"#64748b\" stroke-width=\"1\" marker-end=\"url(#arrowScale)\"/>\n    <line x1=\"140\" y1=\"80\" x2=\"380\" y2=\"80\" stroke=\"#64748b\" stroke-width=\"1\" marker-end=\"url(#arrowScale)\"/>\n    \n    <!-- Scale indicator -->\n    <text x=\"520\" y=\"70\" font-size=\"9\" fill=\"#166534\" font-weight=\"500\">Scale rules:</text>\n    <text x=\"520\" y=\"85\" font-size=\"9\" fill=\"#475569\">CPU > 70% → add</text>\n    <text x=\"520\" y=\"100\" font-size=\"9\" fill=\"#475569\">CPU < 30% → remove</text>\n    <text x=\"520\" y=\"115\" font-size=\"9\" fill=\"#475569\">P95 > SLA → add</text>\n    \n    <!-- Write path (manual) -->\n    <rect x=\"20\" y=\"155\" width=\"760\" height=\"110\" rx=\"8\" fill=\"#fef2f2\" stroke=\"#fca5a5\" stroke-width=\"1\"/>\n    <text x=\"30\" y=\"175\" font-size=\"11\" fill=\"#b91c1c\" font-weight=\"600\">WRITES — Serialized via Oban (one writer per table)</text>\n    \n    <!-- Oban -->\n    <rect x=\"40\" y=\"190\" width=\"100\" height=\"50\" rx=\"6\" fill=\"#be185d\"/>\n    <text x=\"90\" y=\"211\" font-size=\"10\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">Oban Queue</text>\n    <text x=\"90\" y=\"227\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">1 writer/table</text>\n    \n    <!-- Arrow -->\n    <line x1=\"140\" y1=\"215\" x2=\"190\" y2=\"215\" stroke=\"#64748b\" stroke-width=\"1\" marker-end=\"url(#arrowScale)\"/>\n    \n    <!-- Single DuckDB -->\n    <rect x=\"190\" y=\"190\" width=\"100\" height=\"50\" rx=\"6\" fill=\"#1d4ed8\"/>\n    <text x=\"240\" y=\"211\" font-size=\"10\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">DuckDB</text>\n    <text x=\"240\" y=\"227\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">write path</text>\n    \n    <!-- Arrow -->\n    <line x1=\"290\" y1=\"215\" x2=\"340\" y2=\"215\" stroke=\"#64748b\" stroke-width=\"1\" marker-end=\"url(#arrowScale)\"/>\n    \n    <!-- Postgres -->\n    <rect x=\"340\" y=\"190\" width=\"100\" height=\"50\" rx=\"6\" fill=\"#be185d\"/>\n    <text x=\"390\" y=\"211\" font-size=\"10\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">Postgres</text>\n    <text x=\"390\" y=\"227\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">atomic commit</text>\n    \n    <!-- Arrow -->\n    <line x1=\"440\" y1=\"215\" x2=\"490\" y2=\"215\" stroke=\"#64748b\" stroke-width=\"1\" marker-end=\"url(#arrowScale)\"/>\n    \n    <!-- S3 -->\n    <rect x=\"490\" y=\"190\" width=\"80\" height=\"50\" rx=\"6\" fill=\"#065f46\"/>\n    <text x=\"530\" y=\"211\" font-size=\"10\" fill=\"white\" font-weight=\"500\" text-anchor=\"middle\">S3</text>\n    <text x=\"530\" y=\"227\" font-size=\"8\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">Parquet</text>\n    \n    <!-- Scale note -->\n    <text x=\"620\" y=\"205\" font-size=\"9\" fill=\"#b91c1c\" font-weight=\"500\">Bottleneck:</text>\n    <text x=\"620\" y=\"220\" font-size=\"9\" fill=\"#475569\">Oban serialization</text>\n    <text x=\"620\" y=\"235\" font-size=\"9\" fill=\"#475569\">Add containers ≠ faster</text>\n  </svg>\n</div>"
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"split-grid\">\n  <div class=\"split-card\">\n    <div class=\"head\">Reads — auto-scale</div>\n    <div class=\"body\">\n      <p>DuckDB containers are stateless for reads. Add/remove based on load:</p>\n      <ul style=\"font-size:12px;color:#475569;margin:8px 0;padding-left:16px;\">\n        <li>CPU > 70% → add container</li>\n        <li>CPU < 30% → remove container</li>\n        <li>P95 latency > SLA → add container</li>\n        <li>Queue depth > threshold → add container</li>\n      </ul>\n      <p style=\"font-size:11px;color:#64748b;\">Kubernetes HPA or ECS target tracking. Default 1; scales 1→10 (set min 2 for HA). Interactive-query P95 target: &lt; 5s.</p>\n    </div>\n  </div>\n  <div class=\"split-card\">\n    <div class=\"head\">Writes — manual scale</div>\n    <div class=\"body\">\n      <p>Writes serialized by Oban (one writer per table). Adding containers doesn't help. Scale by:</p>\n      <ul style=\"font-size:12px;color:#475569;margin:8px 0;padding-left:16px;\">\n        <li>Increasing Oban queue limits</li>\n        <li>Optimizing write operations</li>\n        <li>Splitting large tables</li>\n      </ul>\n      <p style=\"font-size:11px;color:#64748b;\">Bottleneck is Oban serialization, not DuckDB capacity.</p>\n    </div>\n  </div>\n</div>"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "The single real limit: query intermediate size"
+    },
+    {
+      "type": "paragraph",
+      "text": "DuckDB runs one query in one process on one machine. Scans stream and don't accumulate, so scan *size* is rarely the problem — partition pruning means a query over a 10 TB table may touch only a few GB."
+    },
+    {
+      "type": "paragraph",
+      "text": "The wall appears when a query must **materialise state larger than one machine's RAM**: a wide high-cardinality `GROUP BY`, a hash join with a huge build side, a global sort, a high-cardinality `DISTINCT`. DuckDB spills to local disk and slows down; it cannot spill across machines the way a distributed engine shuffles."
+    },
+    {
+      "type": "paragraph",
+      "text": "So the predictor of \"will this fit\" is not table size — it is the size of the largest intermediate result a query must hold."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "The limit you hit first: concurrency"
+    },
+    {
+      "type": "paragraph",
+      "text": "Before data size bites, concurrency usually does. DuckDB is single-writer per database and is not a multi-tenant query server. This design handles that by:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Running readers in a long-running DuckDB service, each query bounded by per-query memory/time limits (no shared mutable state across queries)."
+        },
+        {
+          "text": "Serialising writers to one-per-table through Oban."
+        },
+        {
+          "text": "Throttling heavy work via separate Oban queues."
+        },
+        {
+          "text": "Target interactive-query **P95 < 5 s** (the synchronous deadline in [02](02-phoenix-app.md)); slower queries are demoted to Oban jobs."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "That scales to bounded concurrency — tens of dashboards, a team of analysts. It does **not** scale to hundreds or thousands of simultaneous interactive tenants hammering shared tables. That is a job for Snowflake / BigQuery / Trino."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Signals you've crossed the line"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Queries routinely spill to disk and run for minutes despite good partitioning."
+        },
+        {
+          "text": "A single materialization no longer fits in the largest affordable machine's RAM."
+        },
+        {
+          "text": "Concurrent interactive users number in the hundreds-plus."
+        },
+        {
+          "text": "You need mature, native multi-engine reads (Athena / Snowflake / BigQuery) over the same tables. DuckLake connectors for Spark, Trino, and DataFusion exist but are work-in-progress; Iceberg interop landed in DuckLake 0.3. For hardened cross-engine interop, Iceberg is still ahead."
+        },
+        {
+          "text": "Strict enterprise governance/catalog requirements that DuckLake's young ecosystem doesn't yet meet."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Where to go when you cross it"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Scale up first.** Bigger machine, better partitioning, more aggressive materialization. This buys a surprising amount of room and keeps the simple architecture."
+        },
+        {
+          "text": "**Scale reads horizontally.** Before leaving DuckDB, add read-only containers behind a load balancer (the pool model in [03](03-duckdb-service.md)). Each independently attaches the same DuckLake catalog and reads the same S3 Parquet, so interactive read concurrency rises without giving up single-node-per-query simplicity. Writers stay serialized — this scales reads, not writes."
+        },
+        {
+          "text": "**Offload the heavy minority.** Keep DuckDB for the 90% of workloads that fit, and route the few genuinely distributed queries to an existing Spark/Trino/ Athena platform. Most teams never need more than this hybrid."
+        },
+        {
+          "text": "**Scale out the engine.** If distributed execution becomes the norm rather than the exception, a DataFusion + Ballista style engine (or a managed warehouse) replaces the single-node data plane — while the Elixir control plane, Postgres-as-catalog, and S3 storage can largely stay."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "The honest decision rule"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Largest intermediate fits in one machine's RAM **and** concurrency is bounded **and** no cross-engine interop required → this design is not just viable, it's simpler than the alternatives."
+        },
+        {
+          "text": "Cross-machine shuffle, hundreds of concurrent tenants, or multi-engine interop → keep a distributed engine in the picture."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "For the existing platform-data-lake (Iceberg + Athena + Glue, multi-region, PII governance) the second branch holds. The interesting wedge for *this* design is the small workloads currently paying the distributed-engine tax — single-partition transforms, modest refine models, embedded reporting — where one box is genuinely plenty."
+    }
+  ],
+  "page": "scaling",
+  "title": "Scaling — Phoenix Lake",
+  "subtitle": "Reads auto-scale, writes are serialized. The honest decision rule for when this model fits.",
+  "active": "scaling.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/scaling.json",
+  "source_name": "docs-src/scaling.json"
+}

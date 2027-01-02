@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Phoenix Lake control plane",
+    "output": "control-plane.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/TRANTANKHOA/phoenix-lake",
+      "provider": "github",
+      "revision": "660024b1e0462549e731961a81d8a0158c7e9cc2"
+    }
+  },
+  "components": [
+    {
+      "id": "analyst",
+      "type": "external",
+      "label": "Analyst",
+      "sublabel": "browser",
+      "pos": [
+        40,
+        240
+      ],
+      "size": [
+        130,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/lib/phoenix_lake_web/live/query_live.ex"
+        }
+      ]
+    },
+    {
+      "id": "phoenix",
+      "type": "backend",
+      "label": "Phoenix app",
+      "sublabel": "API · LiveView · Oban — control plane, no heavy data work",
+      "pos": [
+        420,
+        236
+      ],
+      "size": [
+        230,
+        72
+      ],
+      "sources": [
+        {
+          "path": "app/lib/phoenix_lake_web/controllers/query_controller.ex"
+        }
+      ]
+    },
+    {
+      "id": "duckdb",
+      "type": "backend",
+      "label": "duckdb-service",
+      "sublabel": "Rust · embedded DuckDB — one query at a time",
+      "pos": [
+        810,
+        236
+      ],
+      "size": [
+        230,
+        72
+      ],
+      "sources": [
+        {
+          "path": "duckdb-service/src/query.rs"
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "Postgres",
+      "sublabel": "app metadata + 3 DuckLake catalogs",
+      "pos": [
+        700,
+        452
+      ],
+      "size": [
+        190,
+        70
+      ],
+      "sources": [
+        {
+          "path": "app/lib/phoenix_lake/catalog.ex"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "type": "cloud",
+      "label": "S3 storage",
+      "sublabel": "Parquet — landing, refined, reporting",
+      "pos": [
+        960,
+        452
+      ],
+      "size": [
+        180,
+        70
+      ],
+      "sources": [
+        {
+          "path": "app/lib/phoenix_lake/s3.ex"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Control plane",
+      "wraps": [
+        "phoenix"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Data plane",
+      "wraps": [
+        "duckdb"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Persistence",
+      "wraps": [
+        "postgres",
+        "s3"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "analyst",
+      "to": "phoenix",
+      "label": "SQL via LiveView"
+    },
+    {
+      "from": "phoenix",
+      "to": "duckdb",
+      "label": "query job · auth + SqlGuard"
+    },
+    {
+      "from": "duckdb",
+      "to": "postgres",
+      "label": "catalog flip · atomic"
+    },
+    {
+      "from": "duckdb",
+      "to": "s3",
+      "label": "Parquet I/O · SigV4"
+    },
+    {
+      "from": "phoenix",
+      "to": "postgres",
+      "label": "metadata"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "The one invariant",
+      "items": [
+        "Reads auto-scale; writes serialize.",
+        "Every change ends with an atomic DuckLake catalog-pointer flip.",
+        "One writer per table — never in-place edits."
+      ]
+    }
+  ]
+}

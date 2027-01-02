@@ -1,0 +1,211 @@
+{
+  "blocks": [
+    {
+      "type": "comment",
+      "text": "<!-- Single-sourced: this file generates docs/architecture.html via scripts/render_docs.py.\n     Raw HTML blocks (diagrams, cards, infrastructure rows, validation cards, reading\n     list) were ported from the hand page during two-way reconciliation 2026-12-19 —\n     they pass through the renderer verbatim. Edit HERE, never in docs/. -->"
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"diagram\">\n  <p class=\"diagram-title\">System architecture — Phoenix Lake</p>\n  <svg viewBox=\"0 0 800 380\" xmlns=\"http://www.w3.org/2000/svg\">\n    <defs>\n      <linearGradient id=\"phoenixGrad\" x1=\"0%\" y1=\"0%\" x2=\"100%\" y2=\"100%\">\n        <stop offset=\"0%\" style=\"stop-color:#7c3aed;stop-opacity:1\" />\n        <stop offset=\"100%\" style=\"stop-color:#a78bfa;stop-opacity:1\" />\n      </linearGradient>\n      <linearGradient id=\"duckdbGrad\" x1=\"0%\" y1=\"0%\" x2=\"100%\" y2=\"100%\">\n        <stop offset=\"0%\" style=\"stop-color:#1d4ed8;stop-opacity:1\" />\n        <stop offset=\"100%\" style=\"stop-color:#3b82f6;stop-opacity:1\" />\n      </linearGradient>\n      <linearGradient id=\"postgresGrad\" x1=\"0%\" y1=\"0%\" x2=\"100%\" y2=\"100%\">\n        <stop offset=\"0%\" style=\"stop-color:#be185d;stop-opacity:1\" />\n        <stop offset=\"100%\" style=\"stop-color:#ec4899;stop-opacity:1\" />\n      </linearGradient>\n      <linearGradient id=\"s3Grad\" x1=\"0%\" y1=\"0%\" x2=\"100%\" y2=\"100%\">\n        <stop offset=\"0%\" style=\"stop-color:#065f46;stop-opacity:1\" />\n        <stop offset=\"100%\" style=\"stop-color:#10b981;stop-opacity:1\" />\n      </linearGradient>\n      <marker id=\"arrowhead\" markerWidth=\"10\" markerHeight=\"7\" refX=\"9\" refY=\"3.5\" orient=\"auto\">\n        <polygon points=\"0 0, 10 3.5, 0 7\" fill=\"#64748b\"/>\n      </marker>\n    </defs>\n    \n    <!-- Control Plane Box -->\n    <rect x=\"20\" y=\"20\" width=\"350\" height=\"120\" rx=\"8\" fill=\"#f5f3ff\" stroke=\"#c4b5fd\" stroke-width=\"1\" stroke-dasharray=\"4,4\"/>\n    <text x=\"30\" y=\"38\" font-size=\"10\" fill=\"#7c3aed\" font-weight=\"600\">CONTROL PLANE</text>\n    \n    <!-- Phoenix -->\n    <rect x=\"40\" y=\"48\" width=\"150\" height=\"76\" rx=\"8\" fill=\"url(#phoenixGrad)\"/>\n    <text x=\"115\" y=\"72\" font-size=\"13\" fill=\"white\" font-weight=\"600\" text-anchor=\"middle\">Phoenix</text>\n    <text x=\"115\" y=\"90\" font-size=\"9\" fill=\"rgba(255,255,255,0.8)\" text-anchor=\"middle\">API · LiveView · Oban</text>\n    <text x=\"115\" y=\"104\" font-size=\"9\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">HTTP · WebSocket · Auth</text>\n    \n    <!-- Postgres -->\n    <rect x=\"210\" y=\"48\" width=\"140\" height=\"76\" rx=\"8\" fill=\"url(#postgresGrad)\"/>\n    <text x=\"280\" y=\"72\" font-size=\"13\" fill=\"white\" font-weight=\"600\" text-anchor=\"middle\">Postgres</text>\n    <text x=\"280\" y=\"90\" font-size=\"9\" fill=\"rgba(255,255,255,0.8)\" text-anchor=\"middle\">App metadata</text>\n    <text x=\"280\" y=\"104\" font-size=\"9\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">3 DuckLake catalogs</text>\n    \n    <!-- Data Plane Box -->\n    <rect x=\"430\" y=\"20\" width=\"350\" height=\"120\" rx=\"8\" fill=\"#eff6ff\" stroke=\"#93c5fd\" stroke-width=\"1\" stroke-dasharray=\"4,4\"/>\n    <text x=\"440\" y=\"38\" font-size=\"10\" fill=\"#1d4ed8\" font-weight=\"600\">DATA PLANE</text>\n    \n    <!-- DuckDB -->\n    <rect x=\"450\" y=\"48\" width=\"150\" height=\"76\" rx=\"8\" fill=\"url(#duckdbGrad)\"/>\n    <text x=\"525\" y=\"72\" font-size=\"13\" fill=\"white\" font-weight=\"600\" text-anchor=\"middle\">DuckDB</text>\n    <text x=\"525\" y=\"90\" font-size=\"9\" fill=\"rgba(255,255,255,0.8)\" text-anchor=\"middle\">Query · Ingest · Transform</text>\n    <text x=\"525\" y=\"104\" font-size=\"9\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">Long-running service</text>\n    \n    <!-- S3 -->\n    <rect x=\"620\" y=\"48\" width=\"140\" height=\"76\" rx=\"8\" fill=\"url(#s3Grad)\"/>\n    <text x=\"690\" y=\"72\" font-size=\"13\" fill=\"white\" font-weight=\"600\" text-anchor=\"middle\">S3</text>\n    <text x=\"690\" y=\"90\" font-size=\"9\" fill=\"rgba(255,255,255,0.8)\" text-anchor=\"middle\">Staging → Landing</text>\n    <text x=\"690\" y=\"104\" font-size=\"9\" fill=\"rgba(255,255,255,0.7)\" text-anchor=\"middle\">Refining · Reporting</text>\n    \n    <!-- Arrows -->\n    <path d=\"M 115 124 L 115 165 L 525 165 L 525 124\" stroke=\"#64748b\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#arrowhead)\"/>\n    <text x=\"320\" y=\"158\" font-size=\"9\" fill=\"#64748b\" text-anchor=\"middle\">queries · ingestion jobs</text>\n    \n    <path d=\"M 525 124 L 525 145 L 690 145 L 690 124\" stroke=\"#64748b\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#arrowhead)\"/>\n    \n    <path d=\"M 525 124 L 525 185 L 280 185 L 280 124\" stroke=\"#64748b\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#arrowhead)\"/>\n    <text x=\"402\" y=\"178\" font-size=\"9\" fill=\"#64748b\" text-anchor=\"middle\">publish snapshots</text>\n    \n    <!-- Invariant callout -->\n    <rect x=\"20\" y=\"210\" width=\"760\" height=\"150\" rx=\"8\" fill=\"#f0fdf4\" stroke=\"#22c55e\" stroke-width=\"2\"/>\n    <rect x=\"20\" y=\"210\" width=\"130\" height=\"20\" rx=\"4\" fill=\"#22c55e\"/>\n    <text x=\"85\" y=\"224\" font-size=\"10\" fill=\"white\" font-weight=\"700\" text-anchor=\"middle\">INVARIANT</text>\n    <text x=\"40\" y=\"252\" font-size=\"12\" fill=\"#166534\" font-weight=\"600\">Every write follows the same path:</text>\n    <text x=\"40\" y=\"278\" font-size=\"12\" fill=\"#166534\">1. Write immutable Parquet to S3</text>\n    <text x=\"280\" y=\"278\" font-size=\"16\" fill=\"#22c55e\" font-weight=\"bold\">→</text>\n    <text x=\"310\" y=\"278\" font-size=\"12\" fill=\"#166534\">2. Publish via Postgres transaction</text>\n    <text x=\"40\" y=\"300\" font-size=\"12\" fill=\"#166534\">3. Readers see consistent snapshot — never a partial write</text>\n    <line x1=\"40\" y1=\"315\" x2=\"760\" y2=\"315\" stroke=\"#86efac\" stroke-width=\"1\"/>\n    <text x=\"40\" y=\"340\" font-size=\"11\" fill=\"#15803d\" font-weight=\"500\">Concurrency: one writer per table, unlimited readers — enforced by control plane</text>\n  </svg>\n</div>"
+    },
+    {
+      "type": "diagram",
+      "src": "control-plane",
+      "title": "Phoenix Lake control plane",
+      "mode": "embed",
+      "height": 620
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"card-grid\">\n  <div class=\"card\"><p class=\"card-title\"><span class=\"component-badge badge-phoenix\">🔮 Phoenix</span></p><p class=\"card-desc\">API · LiveView · Oban · Auth. The control plane — long-lived workflows, concurrency, real-time UI, orchestration.</p></div>\n  <div class=\"card\"><p class=\"card-title\"><span class=\"component-badge badge-duckdb\">🦆 DuckDB service</span></p><p class=\"card-desc\">Query execution · data ingestion · dbt transformation · Parquet management. The data plane — columnar scans, joins, aggregations.</p></div>\n  <div class=\"card\"><p class=\"card-title\"><span class=\"component-badge badge-postgres\">🐘 Postgres</span></p><p class=\"card-desc\">App metadata + three DuckLake catalogs (landing, refining, reporting). One database — transactions, snapshots, file lists, Oban jobs.</p></div>\n  <div class=\"card\"><p class=\"card-title\"><span class=\"component-badge badge-s3\">🪣 S3</span></p><p class=\"card-desc\">A plain S3 prefix (staging) for incoming files, plus three enforced DuckLake catalogs (landing, refining, reporting). Immutable Parquet; no authoritative metadata.</p></div>\n</div>"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Two planes"
+    },
+    {
+      "type": "paragraph",
+      "text": "The system separates a **control plane** from a **data plane**."
+    },
+    {
+      "type": "paragraph",
+      "text": "The control plane is Elixir. It owns everything that is concurrent, long-lived, or user-facing: HTTP and the UI, authentication, the job scheduler, and the record of what work exists and what state it is in. It holds almost no data — it holds *decisions about* data."
+    },
+    {
+      "type": "paragraph",
+      "text": "The data plane is DuckDB. It owns everything that is CPU- and memory-heavy: scanning Parquet, joining, aggregating, and writing new Parquet files. It runs as a long-running DuckDB service (a Rust/Axum process) that Phoenix and its Oban workers call over HTTP."
+    },
+    {
+      "type": "paragraph",
+      "text": "Postgres sits underneath both planes as the shared source of truth, and S3 holds the bytes."
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"diagram\">\n  <p class=\"diagram-title\">Control plane vs. data plane — Phoenix Lake</p>\n  <svg viewBox=\"0 0 800 200\" xmlns=\"http://www.w3.org/2000/svg\">\n    <!-- Control Plane -->\n    <rect x=\"20\" y=\"20\" width=\"360\" height=\"160\" rx=\"10\" fill=\"#f5f3ff\" stroke=\"#c4b5fd\" stroke-width=\"2\"/>\n    <text x=\"200\" y=\"50\" font-size=\"14\" fill=\"#7c3aed\" font-weight=\"700\" text-anchor=\"middle\">CONTROL PLANE — Elixir</text>\n    \n    <text x=\"40\" y=\"80\" font-size=\"11\" fill=\"#475569\">• HTTP/WebSocket termination</text>\n    <text x=\"40\" y=\"100\" font-size=\"11\" fill=\"#475569\">• Authentication & authorization</text>\n    <text x=\"40\" y=\"120\" font-size=\"11\" fill=\"#475569\">• Job scheduling (Oban)</text>\n    <text x=\"40\" y=\"140\" font-size=\"11\" fill=\"#475569\">• Real-time UI (LiveView)</text>\n    <text x=\"40\" y=\"160\" font-size=\"11\" fill=\"#7c3aed\" font-weight=\"600\">Holds decisions about data, not data itself</text>\n    \n    <defs>\n      <marker id=\"arrowRight\" markerWidth=\"10\" markerHeight=\"7\" refX=\"9\" refY=\"3.5\" orient=\"auto\">\n        <polygon points=\"0 0, 10 3.5, 0 7\" fill=\"#64748b\"/>\n      </marker>\n      <marker id=\"arrowLeft\" markerWidth=\"10\" markerHeight=\"7\" refX=\"1\" refY=\"3.5\" orient=\"auto\">\n        <polygon points=\"10 0, 0 3.5, 10 7\" fill=\"#64748b\"/>\n      </marker>\n    </defs>\n    \n    <!-- Arrows -->\n    <path d=\"M 200 180 L 200 195 L 610 195 L 610 180\" stroke=\"#64748b\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#arrowRight)\"/>\n    <text x=\"405\" y=\"190\" font-size=\"9\" fill=\"#64748b\" text-anchor=\"middle\">jobs</text>\n    \n    <path d=\"M 610 180 L 610 205 L 200 205 L 200 180\" stroke=\"#64748b\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#arrowLeft)\"/>\n    <text x=\"405\" y=\"215\" font-size=\"9\" fill=\"#64748b\" text-anchor=\"middle\">results</text>\n    \n    <!-- Data Plane -->\n    <rect x=\"440\" y=\"20\" width=\"340\" height=\"160\" rx=\"10\" fill=\"#eff6ff\" stroke=\"#93c5fd\" stroke-width=\"2\"/>\n    <text x=\"610\" y=\"50\" font-size=\"14\" fill=\"#1d4ed8\" font-weight=\"700\" text-anchor=\"middle\">DATA PLANE — DuckDB</text>\n    \n    <text x=\"460\" y=\"80\" font-size=\"11\" fill=\"#475569\">• Scan Parquet, join, aggregate</text>\n    <text x=\"460\" y=\"100\" font-size=\"11\" fill=\"#475569\">• Write new Parquet files</text>\n    <text x=\"460\" y=\"120\" font-size=\"11\" fill=\"#475569\">• Partition pruning</text>\n    <text x=\"460\" y=\"140\" font-size=\"11\" fill=\"#475569\">• Long-running service</text>\n    <text x=\"460\" y=\"160\" font-size=\"11\" fill=\"#1d4ed8\" font-weight=\"600\">Kept off BEAM — won't degrade web tier</text>\n  </svg>\n</div>"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Responsibilities by layer"
+    },
+    {
+      "type": "paragraph",
+      "text": "**Phoenix (control plane)**"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Terminates HTTP/WebSocket traffic; serves the API and LiveView UI."
+        },
+        {
+          "text": "Authenticates and authorizes every request."
+        },
+        {
+          "text": "Enqueues, schedules, and supervises jobs through Oban."
+        },
+        {
+          "text": "Reads and writes *app* metadata in Postgres (users, datasets, query history, job state)."
+        },
+        {
+          "text": "Calls the DuckDB service to run queries and ingestion, and streams results back to the user."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "**DuckDB service (data plane)**"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Executes ad-hoc and scheduled SQL against Parquet in S3 via DuckLake."
+        },
+        {
+          "text": "Ingests incoming flat files, validating and transforming them to Parquet."
+        },
+        {
+          "text": "Builds and refreshes tables via dbt transformations."
+        },
+        {
+          "text": "Manages Parquet files: writing new data, and triggering compaction/cleanup."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "**Postgres**"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "App metadata for the Phoenix side."
+        },
+        {
+          "text": "Three DuckLake catalogs (landing, refining, reporting) holding table definitions, schema evolution, snapshots, and file lists. Created automatically by the platform for every project."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "**S3**"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Immutable Parquet data files across three enforced DuckLake catalogs: landing (raw), refining (transformed), reporting (materialized). Staging is a plain S3 prefix managed by the ingestion worker."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Why each boundary exists"
+    },
+    {
+      "type": "paragraph",
+      "text": "**Why isolate DuckDB from the BEAM.** The BEAM is excellent at concurrency, messaging, and I/O, and deliberately bad at letting one task monopolise the machine. A large analytical scan is exactly that kind of task. Embedding DuckDB directly in the Phoenix node would let one heavy query degrade the scheduler for every connected user. Running DuckDB as a separate HTTP service keeps the web tier responsive and lets the two scale on different axes."
+    },
+    {
+      "type": "paragraph",
+      "text": "**Why Postgres holds the catalogs.** DuckLake stores lakehouse metadata in a SQL database. Putting the three catalogs (landing, refining, reporting) in the *same* Postgres as the app metadata means a job that writes new Parquet and the catalog update that publishes it can happen in one transaction. There is no separate catalog service to keep consistent, and no window where the files exist but the catalog doesn't (or vice versa)."
+    },
+    {
+      "type": "paragraph",
+      "text": "**Why S3 is the only data store.** Storage is decoupled from compute. Any number of DuckDB processes can read the same Parquet concurrently, and storage cost scales independently of how much compute is running. Three separate DuckLake catalogs (landing, refining, reporting) keep the layers isolated while sharing the same bucket and Postgres instance."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What this design assumes"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "The largest query intermediate (hash table, sort buffer, group-by state) fits in one machine's RAM. See [07 — Scaling boundaries](07-scaling-boundaries.md)."
+        },
+        {
+          "text": "Concurrency is bounded and managed by the control plane, not pushed onto a single shared DuckDB instance."
+        },
+        {
+          "text": "Cross-engine interop (Athena/Trino/Spark reading the same tables) is **not** required. DuckLake's catalog is DuckDB-centric today."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Infrastructure"
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"spec-rows\">\n  <div class=\"spec-row\"><div class=\"spec-label\">Compute</div><div class=\"spec-value\">A Phoenix/Elixir cluster (web + Oban workers) and a DuckDB query service. The two scale on independent axes — web concurrency vs. query CPU/RAM.</div></div>\n  <div class=\"spec-row\"><div class=\"spec-label\">Postgres</div><div class=\"spec-value\">One managed instance: app metadata (owned by Phoenix) and three DuckLake catalogs — landing, refining, reporting — created automatically for every project.</div></div>\n  <div class=\"spec-row\"><div class=\"spec-label\">S3</div><div class=\"spec-value\">A plain S3 prefix (staging) for incoming files, plus three enforced DuckLake catalogs — landing (raw), refining (transformed), reporting (materialized). Users write models; the platform provides the structure.</div></div>\n</div>"
+    },
+    {
+      "type": "html",
+      "text": "<div>\n<p style=\"font-size:12px;color:#475569;\">Per-environment sizing would follow the repo convention of one config file per environment:</p>\n<span class=\"config-pill\">dev</span>\n</div><span class=\"config-pill\">prod</span><span class=\"config-pill\">produs</span><span class=\"config-pill\">prodae</span><span class=\"config-pill\">prodbr</span>"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Design validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Checked against current DuckLake/DuckDB documentation (mid-2026). Core claims hold; three needed nuance."
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"info info-green\"><strong>Confirmed.</strong> Metadata in a SQL database (Postgres is first-class) with data as Parquet on object storage; catalog-in-SQL drops metadata latency from seconds to milliseconds and removes separate catalog servers; snapshots are cheap transactional rows (millions can coexist); full ACID with snapshot isolation including DDL; and DuckDB's one-writer/many-readers single-process model — which the design works <em>with</em>, not against.</div>"
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"card-grid\">\n  <div class=\"card\"><p class=\"card-title\">Multi-writer is coming, not relied on <span class=\"badge badge-warning\">beta</span></p><p class=\"card-desc\">The Quack remote protocol turns DuckDB into a client/server DB with multiple writers, but is beta as of v1.5.2. The design serialises writers in the control plane instead.</p></div>\n  <div class=\"card\"><p class=\"card-title\">Interop improving, still behind Iceberg <span class=\"badge badge-info\">WIP</span></p><p class=\"card-desc\">DuckLake 1.0 lists Spark, Trino, DataFusion, Pandas clients and 0.3 added Iceberg interop — but most are work-in-progress and native Athena/Snowflake/BigQuery reads aren't there yet.</p></div>\n  <div class=\"card\"><p class=\"card-title\">\"No compaction\" = metadata, not data <span class=\"badge badge-success\">clarified</span></p><p class=\"card-desc\">Eliminating catalog servers and metadata compaction is real. Data-file compaction (merging small Parquet for scan speed) is still worthwhile and stays a DuckDB-service job.</p></div>\n</div>"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Sources & further reading"
+    },
+    {
+      "type": "html",
+      "text": "<div class=\"related\">\n  <span class=\"related-label\">Sources &amp; further reading</span>\n  <div class=\"related-grid\">\n    <a class=\"related-link\" href=\"https://ducklake.select/2025/05/27/ducklake-01/\"><span class=\"name\">DuckLake — SQL as a Lakehouse Format</span><span class=\"desc\">Launch post: metadata in SQL, data in Parquet.</span></a>\n    <a class=\"related-link\" href=\"https://ducklake.select/docs/stable/duckdb/advanced_features/transactions\"><span class=\"name\">DuckLake Transactions docs</span><span class=\"desc\">ACID, snapshot isolation, transactional DDL.</span></a>\n    <a class=\"related-link\" href=\"https://motherduck.com/learn/ducklake-guide/\"><span class=\"name\">The Essential Guide to DuckLake</span><span class=\"desc\">MotherDuck: catalog DBs, latency, no catalog server.</span></a>\n    <a class=\"related-link\" href=\"https://duckdb.org/docs/current/connect/concurrency\"><span class=\"name\">DuckDB Concurrency docs</span><span class=\"desc\">One writer, many readers; single-process model.</span></a>\n    <a class=\"related-link\" href=\"https://github.com/motherduckdb/ducklake-spark\"><span class=\"name\">ducklake-spark connector</span><span class=\"desc\">Spark DataSource V2 connector for DuckLake.</span></a>\n    <a class=\"related-link\" href=\"https://github.com/awitten1/trino-ducklake\"><span class=\"name\">trino-ducklake connector</span><span class=\"desc\">Work-in-progress Trino connector.</span></a>\n    <a class=\"related-link\" href=\"https://www.pracdata.io/p/is-ducklake-a-step-backward\"><span class=\"name\">Is DuckLake a Step Backward?</span><span class=\"desc\">Critical operator perspective on maturity/interop.</span></a>\n  </div>\n</div>"
+    }
+  ],
+  "page": "architecture",
+  "title": "System Architecture — Phoenix Lake",
+  "subtitle": "Four components, two planes, one invariant.",
+  "active": "architecture.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/architecture.json",
+  "source_name": "docs-src/architecture.json"
+}
