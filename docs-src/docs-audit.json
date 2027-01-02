@@ -94,7 +94,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "**Contradicts:** `architecture/AUTH_MODULE.md:427` (\"Validates and authorizes every request\") and `architecture/ducklake-control-plane/02-phoenix-app.md:66-74` (\"Authenticates users and service clients at the edge\")."
+          "text": "**Contradicts:** `auth.html:427` (\"Validates and authorizes every request\") and `phoenix.html:66-74` (\"Authenticates users and service clients at the edge\")."
         },
         {
           "text": "**Impact:** An implementer deriving the contract from OpenAPI would build an open API. The `/health` exception is plausible, but the global `[]` makes *everything* open."
@@ -111,14 +111,14 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/openapi.yaml:800` — `bearerFormat: JWT` — vs `architecture/AUTH_MODULE.md:35` (`Authorization: Bearer pk_live_...`), `AUTH_MODULE.md:91` (`pk_live_<48 random chars>`), `AUTH_MODULE.md:80` (`# bcrypt hash`)."
+      "text": "`docs/openapi.yaml:800` — `bearerFormat: JWT` — vs `auth.html:35` (`Authorization: Bearer pk_live_...`), `auth.html:91` (`pk_live_<48 random chars>`), `auth.html:80` (`# bcrypt hash`)."
     },
     {
       "type": "list",
       "ordered": false,
       "items": [
         {
-          "text": "The Phoenix tokens are random opaque strings looked up by 8-char prefix and verified with bcrypt. They are **not** JWTs. (`jose` at `AUTH_MODULE.md:309` is only an IdP JWT adapter, not the local token format.)"
+          "text": "The Phoenix tokens are random opaque strings looked up by 8-char prefix and verified with bcrypt. They are **not** JWTs. (`jose` at `auth.html:309` is only an IdP JWT adapter, not the local token format.)"
         },
         {
           "text": "**Fix:** Drop `bearerFormat: JWT` (or change the scheme to `type: apiKey`), and document the `pk_live_` opaque-token format in the OpenAPI description."
@@ -177,7 +177,7 @@
           "text": "These are materially different architectures with different auth boundaries, pooling, and write-serialization points. \"Worker-embedded DuckDB inside Oban workers\" (Elixir) is not technically possible without a binding (DuckDB has no native Elixir NIF); the Rust/Axum story in `03` implies the opposite. If dbt connects direct over the Postgres wire (`09`, HTML), the per-table writer queue in `03` cannot enforce write serialization. No markdown states the host, port, or transport; the only port (`8080`) and the `DUCKDB_HOST`/`DUCKDB_PORT` vars exist solely in `docs/deployment.html:82,294-300`."
         },
         {
-          "text": "**Fix:** Pick one topology, state the wire protocol + port + inter-service auth in `03-duckdb-service.md` (and reflect it in `02` and `09`), and reconcile whether dbt goes through the Axum service or direct."
+          "text": "**Fix:** Pick one topology, state the wire protocol + port + inter-service auth in `duckdb-service.html` (and reflect it in `02` and `09`), and reconcile whether dbt goes through the Axum service or direct."
         }
       ]
     },
@@ -188,7 +188,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`architecture/ducklake-control-plane/03-duckdb-service.md:207` — `Connection::open_in_memory_with_flags(...)` (read path) and `:223` — `Connection::open_in_memory()` (write path), while the prose says the read connection is \"read-only, **persistent**\" (`:201`) and the service is \"a long-running process\" with a warm cache (`:53`, `:323` D4)."
+      "text": "`duckdb-service.html:207` — `Connection::open_in_memory_with_flags(...)` (read path) and `:223` — `Connection::open_in_memory()` (write path), while the prose says the read connection is \"read-only, **persistent**\" (`:201`) and the service is \"a long-running process\" with a warm cache (`:53`, `:323` D4)."
     },
     {
       "type": "list",
@@ -209,7 +209,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`architecture/AUTH_MODULE.md:407-409`:"
+      "text": "`auth.html:407-409`:"
     },
     {
       "type": "code",
@@ -221,7 +221,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "`Bcrypt.hash_pwd_salt/1` generates a fresh random salt on every call, so the computed `hash` will never equal the stored `key_hash`. Token validation is broken as written. This directly contradicts design decision D1 at `AUTH_MODULE.md:744` (\"use `Bcrypt.verify_pass`\") and `docs/auth.html:194`, which correctly use prefix-lookup + `verify`."
+          "text": "`Bcrypt.hash_pwd_salt/1` generates a fresh random salt on every call, so the computed `hash` will never equal the stored `key_hash`. Token validation is broken as written. This directly contradicts design decision D1 at `auth.html:744` (\"use `Bcrypt.verify_pass`\") and `docs/auth.html:194`, which correctly use prefix-lookup + `verify`."
         },
         {
           "text": "**Fix:** Replace the body with prefix-lookup (`get_by(Token, key_prefix: prefix)`) then `Bcrypt.verify_pass(key, token.key_hash)`, as D1 describes."
@@ -250,7 +250,7 @@
     },
     {
       "type": "paragraph",
-      "text": "DuckLake snapshot/file metadata is **not** exposed for arbitrary client `SELECT` under those names; the documented public interface is DuckDB's table-versioning syntax (e.g. `my_ducklake.at_version('events', 42)` / `AT VERSION`). `duckdb_query_metrics()` is not a documented DuckDB function. These read as fabricated APIs and would mislead an implementer. (Note: `10-partitioning-strategy.md:139-140` also queries `ducklake_data_files` / `ducklake_table` as if stable public tables; the catalog DDL is never specified — see G6.)"
+      "text": "DuckLake snapshot/file metadata is **not** exposed for arbitrary client `SELECT` under those names; the documented public interface is DuckDB's table-versioning syntax (e.g. `my_ducklake.at_version('events', 42)` / `AT VERSION`). `duckdb_query_metrics()` is not a documented DuckDB function. These read as fabricated APIs and would mislead an implementer. (Note: `partitioning.html:139-140` also queries `ducklake_data_files` / `ducklake_table` as if stable public tables; the catalog DDL is never specified — see G6.)"
     },
     {
       "type": "list",
@@ -268,7 +268,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/duckdb-service.html:407` — `promote files to landing/orders/year=.../` (Hive-style path) vs `architecture/ducklake-control-plane/10-partitioning-strategy.md:115` — \"Partition keys are stored in **catalog metadata**, not in file paths\" (the Iceberg-like model DuckLake uses)."
+      "text": "`docs/duckdb-service.html:407` — `promote files to landing/orders/year=.../` (Hive-style path) vs `partitioning.html:115` — \"Partition keys are stored in **catalog metadata**, not in file paths\" (the Iceberg-like model DuckLake uses)."
     },
     {
       "type": "list",
@@ -289,7 +289,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`architecture/ducklake-control-plane/09-dbt-integration.md:85` says `profiles.yml` is generated \"with the correct **`attach` entries**\" (a DuckDB-adapter concept), but `:131` shows the profile as `type: postgres` connecting over the \"Postgres wire protocol\" (`:125-127`) to a single `dbname: landing`. A `postgres`-type dbt profile cannot use DuckDB `ATTACH` semantics; the two halves describe different adapters. Separately, treating DuckDB's Postgres-wire-compatibility layer as a drop-in Postgres server is unsound — dbt's `postgres` adapter makes assumptions (system catalogs, `information_schema` shapes, transaction semantics) that DuckDB does not guarantee. The real path is the `dbt-duckdb` adapter (which has native DuckLake support), which no document references."
+      "text": "`dbt.html:85` says `profiles.yml` is generated \"with the correct **`attach` entries**\" (a DuckDB-adapter concept), but `:131` shows the profile as `type: postgres` connecting over the \"Postgres wire protocol\" (`:125-127`) to a single `dbname: landing`. A `postgres`-type dbt profile cannot use DuckDB `ATTACH` semantics; the two halves describe different adapters. Separately, treating DuckDB's Postgres-wire-compatibility layer as a drop-in Postgres server is unsound — dbt's `postgres` adapter makes assumptions (system catalogs, `information_schema` shapes, transaction semantics) that DuckDB does not guarantee. The real path is the `dbt-duckdb` adapter (which has native DuckLake support), which no document references."
     },
     {
       "type": "list",
@@ -318,16 +318,16 @@
       "ordered": false,
       "items": [
         {
-          "text": "`02-phoenix-app.md:60-62`, `ducklake-control-plane.md:74-75`, `IMPLEMENTATION_HIERARCHY.md:81`: three queues — `interactive`, `ingest`, `transform`."
+          "text": "`phoenix.html:60-62`, `ducklake-control-plane.md:74-75`, `implementation-hierarchy.html:81`: three queues — `interactive`, `ingest`, `transform`."
         },
         {
-          "text": "`03-duckdb-service.md:118-130`: three queues — `ingest`, `transform`, `maintenance` (no `interactive`)."
+          "text": "`duckdb-service.html:118-130`: three queues — `ingest`, `transform`, `maintenance` (no `interactive`)."
         },
         {
           "text": "`docs/phoenix.html:176-180`: four queues — `interactive`, `ingest`, `transform`, `maintenance`."
         },
         {
-          "text": "`architecture/UI_DESIGN.md:138`: `interactive, ingest, transform, maint` (abbreviated `maint`)."
+          "text": "`ui-design.html:138`: `interactive, ingest, transform, maint` (abbreviated `maint`)."
         },
         {
           "text": "**Fix:** Standardise on one set (likely `interactive`, `ingest`, `transform`, `maintenance`) and the full word `maintenance` everywhere."
@@ -341,7 +341,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`03-duckdb-service.md:122` — `limit: 3` vs `docs/duckdb-service.html:673,704,791` — \"Oban limit: 2\" / \"Oban transform limit\" = 2. **Fix:** pick one."
+      "text": "`duckdb-service.html:122` — `limit: 3` vs `docs/duckdb-service.html:673,704,791` — \"Oban limit: 2\" / \"Oban transform limit\" = 2. **Fix:** pick one."
     },
     {
       "type": "heading",
@@ -350,7 +350,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/openapi.yaml:514` — `timeout_ms` `default: 5000` vs `02-phoenix-app.md:24` — \"hard timeout (default: 30 seconds)\" and `docs/data-flows.html:165,197` — \"timeout: 30s\". The contract's documented default is 6× smaller than the architecture's. **Fix:** align, or clarify 5 s client deadline vs 30 s server fallback."
+      "text": "`docs/openapi.yaml:514` — `timeout_ms` `default: 5000` vs `phoenix.html:24` — \"hard timeout (default: 30 seconds)\" and `docs/data-flows.html:165,197` — \"timeout: 30s\". The contract's documented default is 6× smaller than the architecture's. **Fix:** align, or clarify 5 s client deadline vs 30 s server fallback."
     },
     {
       "type": "heading",
@@ -359,7 +359,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`03-duckdb-service.md:120,133` — unique by `[:table_name]` (\"only one ingest per table at a time\") vs `docs/duckdb-service.html:398` — \"unique by table + filename\". Different dedup semantics. **Fix:** pick one and apply it to both."
+      "text": "`duckdb-service.html:120,133` — unique by `[:table_name]` (\"only one ingest per table at a time\") vs `docs/duckdb-service.html:398` — \"unique by table + filename\". Different dedup semantics. **Fix:** pick one and apply it to both."
     },
     {
       "type": "heading",
@@ -368,7 +368,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`ducklake-control-plane.md:29` and `docs/architecture.html:201` say \"enforced staging prefix\"; `01-architecture.md:43` and `ducklake-control-plane.md:36` say \"plain S3 prefix\". (The root design doc is also internally inconsistent — \"enforced\" at :29 vs \"plain\" at :36.) Whether staging is policy-enforced or convention matters for ingestion security. **Fix:** pick one term."
+      "text": "`ducklake-control-plane.md:29` and `docs/architecture.html:201` say \"enforced staging prefix\"; `architecture.html:43` and `ducklake-control-plane.md:36` say \"plain S3 prefix\". (The root design doc is also internally inconsistent — \"enforced\" at :29 vs \"plain\" at :36.) Whether staging is policy-enforced or convention matters for ingestion security. **Fix:** pick one term."
     },
     {
       "type": "heading",
@@ -377,7 +377,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`07-scaling-boundaries.md:3` — \"a deliberate bet that one machine is enough for the data plane\"; `:9` — \"DuckDB runs one query in one process on one machine.\" vs `docs/scaling.html:57,139,175` — an auto-scaled pool of read-only DuckDB containers \"Min 2, max 10\", \"DuckDB x2-10 (HPA)\". These are two different architectures; the markdown never mentions horizontal read replicas. **Fix:** reconcile — single-node or replica pool — and make both docs agree. (See also G5: how each read-only container attaches the catalog is unspecified.)"
+      "text": "`scaling.html:3` — \"a deliberate bet that one machine is enough for the data plane\"; `:9` — \"DuckDB runs one query in one process on one machine.\" vs `docs/scaling.html:57,139,175` — an auto-scaled pool of read-only DuckDB containers \"Min 2, max 10\", \"DuckDB x2-10 (HPA)\". These are two different architectures; the markdown never mentions horizontal read replicas. **Fix:** reconcile — single-node or replica pool — and make both docs agree. (See also G5: how each read-only container attaches the catalog is unspecified.)"
     },
     {
       "type": "heading",
@@ -395,7 +395,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/glossary.html:94-95,155-156` — reporting \"uses materialized views for dashboards … refreshed via Oban jobs\" vs `09-dbt-integration.md:104-106,181-196` — reporting models use dbt **`external`** materialization writing Parquet to `s3://<bucket>/reporting/`. DuckLake/DuckDB materialized views are a different mechanism than external Parquet tables. **Fix:** align the glossary to the dbt design."
+      "text": "`docs/glossary.html:94-95,155-156` — reporting \"uses materialized views for dashboards … refreshed via Oban jobs\" vs `dbt.html:104-106,181-196` — reporting models use dbt **`external`** materialization writing Parquet to `s3://<bucket>/reporting/`. DuckLake/DuckDB materialized views are a different mechanism than external Parquet tables. **Fix:** align the glossary to the dbt design."
     },
     {
       "type": "heading",
@@ -416,10 +416,10 @@
       "ordered": false,
       "items": [
         {
-          "text": "`docs/phoenix.html:47` — \"4 Core roles\" vs `AUTH_MODULE.md:58` and `docs/auth.html:49` (\"3 Roles\": admin/editor/viewer). The \"4\" likely counts `default_role`, which is a fallback, not a role."
+          "text": "`docs/phoenix.html:47` — \"4 Core roles\" vs `auth.html:58` and `docs/auth.html:49` (\"3 Roles\": admin/editor/viewer). The \"4\" likely counts `default_role`, which is a fallback, not a role."
         },
         {
-          "text": "`docs/phoenix.html:49` — \"∞ Concurrent users\" vs `07-scaling-boundaries.md:31-34` (\"bounded concurrency … tens of dashboards, a team of analysts\")."
+          "text": "`docs/phoenix.html:49` — \"∞ Concurrent users\" vs `scaling.html:31-34` (\"bounded concurrency … tens of dashboards, a team of analysts\")."
         },
         {
           "text": "**Fix:** change 4→3 (or relabel), and replace ∞ with a bounded figure."
@@ -442,7 +442,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`01-architecture.md:36-37` (\"Three DuckLake catalogs\") vs `ducklake-control-plane.md:29` (\"three enforced DuckLake **databases**\") vs `ducklake-control-plane.md:33-34` (\"three DuckLake catalogs\"). DuckLake distinguishes a catalog from a database within it; conflating them misleads. **Fix:** standardise and clarify catalog-vs-database."
+      "text": "`architecture.html:36-37` (\"Three DuckLake catalogs\") vs `ducklake-control-plane.md:29` (\"three enforced DuckLake **databases**\") vs `ducklake-control-plane.md:33-34` (\"three DuckLake catalogs\"). DuckLake distinguishes a catalog from a database within it; conflating them misleads. **Fix:** standardise and clarify catalog-vs-database."
     },
     {
       "type": "heading",
@@ -451,7 +451,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/auth.html:196,422` and `architecture/AUTH_MODULE.md:748` (D5: \"Add `last_used_at`\") reference it, but the Token schema (`AUTH_MODULE.md:76-88`) and migration (`AUTH_MODULE.md:692-699`) define no such column. The audit-trail guarantee (`AUTH_MODULE.md:729`) depends on a column that does not exist. **Fix:** add `last_used_at :utc_datetime` to schema + migration."
+      "text": "`docs/auth.html:196,422` and `auth.html:748` (D5: \"Add `last_used_at`\") reference it, but the Token schema (`auth.html:76-88`) and migration (`auth.html:692-699`) define no such column. The audit-trail guarantee (`auth.html:729`) depends on a column that does not exist. **Fix:** add `last_used_at :utc_datetime` to schema + migration."
     },
     {
       "type": "heading",
@@ -460,7 +460,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`PROJECT_STRUCTURE.md:6` draws the tree under a root named `ducklake/`; the real repo root is `phoenix-lake`. The claimed tree also includes directories that do not yet exist (`dbt/`, `helm/`, `terraform/`, the full `app/lib/...` LiveView tree at `PROJECT_STRUCTURE.md:48-104`) and lists only 4 LiveView modules (`:77-81`) where `UI_DESIGN.md:212-219` requires 6 (`TableLive`, `IngestLive` missing). Given the repo is scaffolding, this is acceptable as an *intended* layout, but the doc presents it as the current layout. **Fix:** label it as planned/target structure, fix the root name, and align the LiveView module list with `UI_DESIGN.md`."
+      "text": "`project-structure.html:6` draws the tree under a root named `ducklake/`; the real repo root is `phoenix-lake`. The claimed tree also includes directories that do not yet exist (`dbt/`, `helm/`, `terraform/`, the full `app/lib/...` LiveView tree at `project-structure.html:48-104`) and lists only 4 LiveView modules (`:77-81`) where `ui-design.html:212-219` requires 6 (`TableLive`, `IngestLive` missing). Given the repo is scaffolding, this is acceptable as an *intended* layout, but the doc presents it as the current layout. **Fix:** label it as planned/target structure, fix the root name, and align the LiveView module list with `ui-design.html`."
     },
     {
       "type": "hr"
@@ -486,12 +486,12 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/postgres.html` shows two \"Ownership Rules\" headers (`:390` and `:408`), two identical \"Advantages\" cards (`:361` and `:396`), and the section counter restarts. The markdown (`04-postgres-ducklake.md`) has no such duplication. **Fix:** regenerate `postgres.html` from `04-postgres-ducklake.md`."
+      "text": "`docs/postgres.html` shows two \"Ownership Rules\" headers (`:390` and `:408`), two identical \"Advantages\" cards (`:361` and `:396`), and the section counter restarts. The markdown (`postgres.html`) has no such duplication. **Fix:** regenerate `postgres.html` from `postgres.html`."
     },
     {
       "type": "heading",
       "level": 3,
-      "text": "D3. `dbt.html` omits several sections present in `09-dbt-integration.md`"
+      "text": "D3. `dbt.html` omits several sections present in `dbt.html`"
     },
     {
       "type": "paragraph",
@@ -510,13 +510,13 @@
           "text": "DuckDB engine `v1.5.2` (`architecture.html:212`) — silent in every markdown file."
         },
         {
-          "text": "`PostgreSQL 16 · single instance` (`postgres.html:81`) — silent in `04-postgres-ducklake.md`."
+          "text": "`PostgreSQL 16 · single instance` (`postgres.html:81`) — silent in `postgres.html`."
         },
         {
-          "text": "DuckDB settings `memory_limit=4-8GB`, `threads=CPU`, `access_mode=READ_ONLY` (`duckdb-service.html:601-604`) — silent in `03-duckdb-service.md`."
+          "text": "DuckDB settings `memory_limit=4-8GB`, `threads=CPU`, `access_mode=READ_ONLY` (`duckdb-service.html:601-604`) — silent in `duckdb-service.html`."
         },
         {
-          "text": "*(Note: the \"DuckLake 1.0 client list\" / \"0.3 added Iceberg interop\" references at `architecture.html:213` do appear in markdown at `04-postgres-ducklake.md:79` and `07-scaling-boundaries.md:43`, so DuckLake versioning is consistent; only the **DuckDB engine** version is HTML-only.)*"
+          "text": "*(Note: the \"DuckLake 1.0 client list\" / \"0.3 added Iceberg interop\" references at `architecture.html:213` do appear in markdown at `postgres.html:79` and `scaling.html:43`, so DuckLake versioning is consistent; only the **DuckDB engine** version is HTML-only.)*"
         },
         {
           "text": "**Fix:** record versions in the markdown (which is the source of truth) and regenerate HTML."
@@ -530,7 +530,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/duckdb-service.html:271,256` and `docs/s3.html:125,128` introduce `STORAGE_PATH=...` and label S3 as `default`; `03-duckdb-service.md:41-45` defines neither (it requires `STORAGE_BACKEND=s3` explicitly). **Fix:** add to the markdown or remove from the HTML."
+      "text": "`docs/duckdb-service.html:271,256` and `docs/s3.html:125,128` introduce `STORAGE_PATH=...` and label S3 as `default`; `duckdb-service.html:41-45` defines neither (it requires `STORAGE_BACKEND=s3` explicitly). **Fix:** add to the markdown or remove from the HTML."
     },
     {
       "type": "heading",
@@ -539,7 +539,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/postgres.html:169-268` enumerates `users, tokens, grants, datasets, tables, query_history, query_results, oban_jobs`. `04-postgres-ducklake.md` lists only roles (`:9-15`); the app schema is silent. **Fix:** move the app-schema list into the markdown."
+      "text": "`docs/postgres.html:169-268` enumerates `users, tokens, grants, datasets, tables, query_history, query_results, oban_jobs`. `postgres.html` lists only roles (`:9-15`); the app schema is silent. **Fix:** move the app-schema list into the markdown."
     },
     {
       "type": "heading",
@@ -548,7 +548,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`04-postgres-ducklake.md:79` lists \"Spark, Trino, DataFusion, **and Pandas**\" and notes \"0.3 added Iceberg read/write interop\"; `docs/postgres.html:427` drops Pandas and the 0.3 detail (\"emerging but most are work-in-progress\"). **Fix:** re-render."
+      "text": "`postgres.html:79` lists \"Spark, Trino, DataFusion, **and Pandas**\" and notes \"0.3 added Iceberg read/write interop\"; `docs/postgres.html:427` drops Pandas and the 0.3 detail (\"emerging but most are work-in-progress\"). **Fix:** re-render."
     },
     {
       "type": "heading",
@@ -557,7 +557,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/duckdb-service.html:1004`, `docs/postgres.html:555`, `docs/s3.html:301` all link `https://duckdb.org/docs/extensions/ducklake.html`, while the markdown source list uses the current official site `https://ducklake.select/` (`08-validation.md:50-52`). The `duckdb.org` path is the old extension page and likely redirects/404s. **Fix:** update the HTML links to `ducklake.select`."
+      "text": "`docs/duckdb-service.html:1004`, `docs/postgres.html:555`, `docs/s3.html:301` all link `https://duckdb.org/docs/extensions/ducklake.html`, while the markdown source list uses the current official site `https://ducklake.select/` (`validation.html:50-52`). The `duckdb.org` path is the old extension page and likely redirects/404s. **Fix:** update the HTML links to `ducklake.select`."
     },
     {
       "type": "heading",
@@ -566,7 +566,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/phoenix.html:164-167` — \"LiveView eliminates the need for a separate JavaScript frontend … zero JavaScript.\" LiveView requires a small JS client (`phoenix_live_view.js`) for the WebSocket. `02-phoenix-app.md:38-47` phrases it correctly. **Fix:** \"minimal JavaScript,\" matching the markdown."
+      "text": "`docs/phoenix.html:164-167` — \"LiveView eliminates the need for a separate JavaScript frontend … zero JavaScript.\" LiveView requires a small JS client (`phoenix_live_view.js`) for the WebSocket. `phoenix.html:38-47` phrases it correctly. **Fix:** \"minimal JavaScript,\" matching the markdown."
     },
     {
       "type": "heading",
@@ -593,7 +593,7 @@
     },
     {
       "type": "paragraph",
-      "text": "(Same root issue as S8, listed under Drift because the glossary is the rendered term reference.) `glossary.html:94-95,156` says reporting uses \"materialized views … refreshed via Oban jobs\"; `09-dbt-integration.md:104-106` says dbt `external` Parquet materialization. **Fix:** align the glossary definition."
+      "text": "(Same root issue as S8, listed under Drift because the glossary is the rendered term reference.) `glossary.html:94-95,156` says reporting uses \"materialized views … refreshed via Oban jobs\"; `dbt.html:104-106` says dbt `external` Parquet materialization. **Fix:** align the glossary definition."
     },
     {
       "type": "heading",
@@ -602,7 +602,7 @@
     },
     {
       "type": "paragraph",
-      "text": "`docs/dbt.html:156`, `glossary.html:189`, `index.html:123` (and others) footer-link to `architecture/ducklake-control-plane.md` regardless of page source. For `dbt.html` the real source is `09-dbt-integration.md` (correctly linked in the body at `dbt.html:150`). **Fix:** make footer source links page-specific."
+      "text": "`docs/dbt.html:156`, `glossary.html:189`, `index.html:123` (and others) footer-link to `architecture/ducklake-control-plane.md` regardless of page source. For `dbt.html` the real source is `dbt.html` (correctly linked in the body at `dbt.html:150`). **Fix:** make footer source links page-specific."
     },
     {
       "type": "hr"
@@ -750,7 +750,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "**N1.** `architecture/AUTH_MODULE.md:300` — link `https://hexdeps.pm/assent` is a typo for `hexdocs.pm/assent` (used correctly elsewhere, e.g. `:8,734`)."
+          "text": "**N1.** `auth.html:300` — link `https://hexdeps.pm/assent` is a typo for `hexdocs.pm/assent` (used correctly elsewhere, e.g. `:8,734`)."
         },
         {
           "text": "**N2.** `docs/*.html` footers (30 occurrences) — \"Design spec: https://github.com/**TRANTANKHOA**/phoenix-lake\". The committing git user is `khoa.tran`; confirm the canonical GitHub owner and update if stale."
@@ -762,25 +762,25 @@
           "text": "**N4.** `docs/openapi.yaml:572-573` — Job schema `worker` field is stale for an Oban-only design (Oban 2.x jobs have no user-facing `worker` column in the way modelled). Verify against the real `oban_jobs` columns."
         },
         {
-          "text": "**N5.** `architecture/AUTH_MODULE.md:331-332` — `WORKOS_API_KEY` is read as an OAuth `client_secret`; WorkOS uses it as the server API key, not a client secret. Document exact semantics."
+          "text": "**N5.** `auth.html:331-332` — `WORKOS_API_KEY` is read as an OAuth `client_secret`; WorkOS uses it as the server API key, not a client secret. Document exact semantics."
         },
         {
-          "text": "**N6.** `architecture/ducklake-control-plane/08-validation.md:20-21` — \"snapshots can reference parts of a Parquet file, so millions can coexist\" overstates granularity; DuckLake tracks files (and append/delete islands), not arbitrary sub-file byte ranges. Soften."
+          "text": "**N6.** `validation.html:20-21` — \"snapshots can reference parts of a Parquet file, so millions can coexist\" overstates granularity; DuckLake tracks files (and append/delete islands), not arbitrary sub-file byte ranges. Soften."
         },
         {
           "text": "**N7.** `docs/glossary.html:66` — DuckDB \"can't shuffle across machines\" is true but phrased to imply no parallelism (DuckDB is multi-threaded single-node). Optional wording."
         },
         {
-          "text": "**N8.** `04-postgres-ducklake.md:79` and `08-validation.md:38` — \"DuckLake 1.0 client list\" / \"0.3 added Iceberg interop\" are uncited to any release note (the only URL, `08:50`, is the 0.1 launch post). Add a citation or mark as illustrative."
+          "text": "**N8.** `postgres.html:79` and `validation.html:38` — \"DuckLake 1.0 client list\" / \"0.3 added Iceberg interop\" are uncited to any release note (the only URL, `08:50`, is the 0.1 launch post). Add a citation or mark as illustrative."
         },
         {
-          "text": "**N9.** `08-validation.md:55` — `https://duckdb.org/docs/current/connect/concurrency` may have rotted (DuckDB periodically reorganises docs). Verify."
+          "text": "**N9.** `validation.html:55` — `https://duckdb.org/docs/current/connect/concurrency` may have rotted (DuckDB periodically reorganises docs). Verify."
         },
         {
-          "text": "**N10.** `PROJECT_STRUCTURE.md:150-155` — the canonical project tree includes an internal tooling dir (`.mimocode/skills/…`). Out of place in an architecture doc; remove."
+          "text": "**N10.** `project-structure.html:150-155` — the canonical project tree includes an internal tooling dir (`.mimocode/skills/…`). Out of place in an architecture doc; remove."
         },
         {
-          "text": "**N11.** `IMPLEMENTATION_HIERARCHY.md:93-101` — Phase 7 (dbt) omits `external` materialization, `ducklake.yml` provisioning, and retention that `09-dbt-integration.md` makes first-class. Add them."
+          "text": "**N11.** `implementation-hierarchy.html:93-101` — Phase 7 (dbt) omits `external` materialization, `ducklake.yml` provisioning, and retention that `dbt.html` makes first-class. Add them."
         },
         {
           "text": "**N12.** `architecture/ducklake-control-plane.md:127` — \"S3 (or GCS/Azure Blob)\" multi-cloud option appears only in the root design doc; all architecture/UI docs assume S3. Commit to S3-only or propagate the abstraction."
@@ -803,7 +803,7 @@
       "ordered": true,
       "items": [
         {
-          "text": "**Resolve the Phoenix↔DuckDB topology first (C3, C8).** It is the highest-leverage fix: one decision (HTTP service vs Postgres-wire; dbt in-worker vs in-service; the wire protocol + port + inter-service auth) unblocks C3, C4, the write-serialization question, and G1/G2/G12. Record it in `03-duckdb-service.md` and cascade to `02`, `09`, and the HTML."
+          "text": "**Resolve the Phoenix↔DuckDB topology first (C3, C8).** It is the highest-leverage fix: one decision (HTTP service vs Postgres-wire; dbt in-worker vs in-service; the wire protocol + port + inter-service auth) unblocks C3, C4, the write-serialization question, and G1/G2/G12. Record it in `duckdb-service.html` and cascade to `02`, `09`, and the HTML."
         },
         {
           "text": "**Fix the API contract (C1, C2, S3, G5).** Remove the global `security: []` and the `bearerFormat: JWT`; align the timeout default; add token CRUD + `/auth/*` + `/logout`. These are small edits that remove the most misleading contract claims."

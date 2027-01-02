@@ -241,7 +241,7 @@
     },
     {
       "type": "html",
-      "text": "<div class=\"related\">\n  <span class=\"related-label\">References</span>\n  <div class=\"related-grid\">\n    <a href=\"https://ducklake.select/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckLake Extension</span>\n      <span class=\"desc\">DuckDB catalog-backed table format</span>\n    </a>\n    <a href=\"https://duckdb.org/docs/extensions/httpfs.html\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">httpfs Extension</span>\n      <span class=\"desc\">HTTP/S3 file access for DuckDB</span>\n    </a>\n    <a href=\"https://github.com/TRANTANKHOA/phoenix-lake/blob/main/architecture/ducklake-control-plane/05-s3-storage.md\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">Full Design Doc</span>\n      <span class=\"desc\">05-s3-storage.md</span>\n    </a>\n  </div>\n</div>"
+      "text": "<div class=\"related\">\n  <span class=\"related-label\">References</span>\n  <div class=\"related-grid\">\n    <a href=\"https://ducklake.select/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckLake Extension</span>\n      <span class=\"desc\">DuckDB catalog-backed table format</span>\n    </a>\n    <a href=\"https://duckdb.org/docs/extensions/httpfs.html\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">httpfs Extension</span>\n      <span class=\"desc\">HTTP/S3 file access for DuckDB</span>\n    </a>\n    <a href=\"https://github.s3.html\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">Full Design Doc</span>\n      <span class=\"desc\">s3.html</span>\n    </a>\n  </div>\n</div>"
     }
   ],
   "page": "s3",

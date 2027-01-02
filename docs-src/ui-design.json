@@ -143,7 +143,7 @@
           "text": "Schema viewer uses the `SchemaViewer` component (column type + partition marker, same as the Dataset Browser)."
         },
         {
-          "text": "Stats row reads from the DuckLake catalog (`ducklake_table`, `ducklake_data_file` aggregates — see `10-partitioning-strategy.md`); rows/size reflect the selected snapshot, not just `current`."
+          "text": "Stats row reads from the DuckLake catalog (`ducklake_table`, `ducklake_data_file` aggregates — see `partitioning.html`); rows/size reflect the selected snapshot, not just `current`."
         },
         {
           "text": "Snapshot history lists recent snapshots with row/file delta and the mutation kind (append / compact / retention sweep — refs G7); selecting a row updates the selector."

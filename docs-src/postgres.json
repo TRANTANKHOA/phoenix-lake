@@ -211,7 +211,7 @@
           "text": "`ducklake_table_stats` — rolled-up table-level row count and size."
         },
         {
-          "text": "`ducklake_files_scheduled_for_deletion` — files staged for physical removal (the input to the two-phase retention job defined in [§05 — Retention](05-s3-storage.md#retention--mechanism-defaults-and-owner))."
+          "text": "`ducklake_files_scheduled_for_deletion` — files staged for physical removal (the input to the two-phase retention job defined in [§05 — Retention](s3.html))."
         }
       ]
     },
@@ -321,13 +321,13 @@
         [
           "PgBouncer in front of the **catalog** path",
           "**Never.**",
-          "The DuckDB→catalog path uses session-level protocol features and is direct-only — see [03 → Postgres connection pooling](03-duckdb-service.md#postgres-connection-pooling-proposed--verify-at-build)."
+          "The DuckDB→catalog path uses session-level protocol features and is direct-only — see [03 → Postgres connection pooling](duckdb-service.html)."
         ]
       ]
     },
     {
       "type": "paragraph",
-      "text": "The DuckDB→catalog pool lives on the `duckdb_catalog` role and is sized in [03](03-duckdb-service.md#postgres-connection-pooling-proposed--verify-at-build); the two pools are independent and never share a pooler."
+      "text": "The DuckDB→catalog pool lives on the `duckdb_catalog` role and is sized in [03](duckdb-service.html); the two pools are independent and never share a pooler."
     },
     {
       "type": "quote",
@@ -487,7 +487,7 @@
     },
     {
       "type": "html",
-      "text": "<div class=\"related\">\n  <span class=\"related-label\">References</span>\n  <div class=\"related-grid\">\n    <a href=\"https://ducklake.select/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckLake Extension</span>\n      <span class=\"desc\">DuckDB catalog-backed table format</span>\n    </a>\n    <a href=\"https://www.postgresql.org/docs/16/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">PostgreSQL 16 Docs</span>\n      <span class=\"desc\">Official Postgres documentation</span>\n    </a>\n    <a href=\"https://github.com/TRANTANKHOA/phoenix-lake/blob/main/architecture/ducklake-control-plane/04-postgres-ducklake.md\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">Full Design Doc</span>\n      <span class=\"desc\">04-postgres-ducklake.md</span>\n    </a>\n  </div>\n</div>"
+      "text": "<div class=\"related\">\n  <span class=\"related-label\">References</span>\n  <div class=\"related-grid\">\n    <a href=\"https://ducklake.select/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckLake Extension</span>\n      <span class=\"desc\">DuckDB catalog-backed table format</span>\n    </a>\n    <a href=\"https://www.postgresql.org/docs/16/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">PostgreSQL 16 Docs</span>\n      <span class=\"desc\">Official Postgres documentation</span>\n    </a>\n    <a href=\"https://github.postgres.html\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">Full Design Doc</span>\n      <span class=\"desc\">postgres.html</span>\n    </a>\n  </div>\n</div>"
     }
   ],
   "page": "postgres",

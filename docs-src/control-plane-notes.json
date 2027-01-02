@@ -226,7 +226,7 @@
           "text": "**Postgres** — app database, Oban backend, and DuckLake catalog."
         },
         {
-          "text": "**S3-compatible object storage** — Parquet on AWS S3 (plus GCS via S3 interop and Azure Blob via the `azure` storage adapter; see [03](ducklake-control-plane/03-duckdb-service.md))."
+          "text": "**S3-compatible object storage** — Parquet on AWS S3 (plus GCS via S3 interop and Azure Blob via the `azure` storage adapter; see [03](duckdb-service.html))."
         },
         {
           "text": "**Oban** — Postgres-backed job engine for ingestion, transformation, and compaction."
@@ -246,10 +246,10 @@
           "text": "Full design set: `architecture/ducklake-control-plane/` (README + 10 docs)."
         },
         {
-          "text": "Design validation with sources: `architecture/ducklake-control-plane/08-validation.md`."
+          "text": "Design validation with sources: `validation.html`."
         },
         {
-          "text": "dbt integration: `architecture/ducklake-control-plane/09-dbt-integration.md`."
+          "text": "dbt integration: `dbt.html`."
         },
         {
           "text": "[DuckLake — SQL as a Lakehouse Format](https://ducklake.select/2025/05/27/ducklake-01/)"

@@ -290,7 +290,7 @@
           "text": "Authorizes access at the dataset/table level before any query reaches DuckDB."
         },
         {
-          "text": "The DuckDB service trusts the control plane: it only ever receives requests that have already been authorized, scoped to the tables the caller may read. \"Trusts\" means *authorization* is delegated — the service still authenticates that the caller is Phoenix (network-isolated port 8080 + a shared-secret bearer token on every request); see [03 — inter-service auth](03-duckdb-service.md#phoenixduckdb-inter-service-authentication-proposed--verify-at-build)."
+          "text": "The DuckDB service trusts the control plane: it only ever receives requests that have already been authorized, scoped to the tables the caller may read. \"Trusts\" means *authorization* is delegated — the service still authenticates that the caller is Phoenix (network-isolated port 8080 + a shared-secret bearer token on every request); see [03 — inter-service auth](duckdb-service.html)."
         }
       ]
     },

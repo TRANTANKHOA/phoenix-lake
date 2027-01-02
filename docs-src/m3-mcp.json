@@ -11,7 +11,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Implement `architecture/MCP_SERVER.md`: a Streamable-HTTP MCP endpoint (`POST /v1/mcp`) exposing the lakehouse to AI assistants — schema exploration and read-only querying over the same tokens and grants the REST API uses. Tools-first; the UI milestone shifts to M4."
+      "text": "Implement `mcp-server.html`: a Streamable-HTTP MCP endpoint (`POST /v1/mcp`) exposing the lakehouse to AI assistants — schema exploration and read-only querying over the same tokens and grants the REST API uses. Tools-first; the UI milestone shifts to M4."
     },
     {
       "type": "paragraph",

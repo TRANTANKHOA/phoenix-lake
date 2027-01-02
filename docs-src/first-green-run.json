@@ -11,7 +11,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Make all 39 integration tests in `tests/test_api.py` pass against a local `docker-compose up` stack, then stop CI from skipping them. This completes the critical path of `architecture/IMPLEMENTATION_HIERARCHY.md` (Phase 1 → 2 → 3 → 4, plus the Oban slice of Phase 5 that async query/ingest tests demand) and flips the 37 `test-first` specs to `verified`."
+      "text": "Make all 39 integration tests in `tests/test_api.py` pass against a local `docker-compose up` stack, then stop CI from skipping them. This completes the critical path of `implementation-hierarchy.html` (Phase 1 → 2 → 3 → 4, plus the Oban slice of Phase 5 that async query/ingest tests demand) and flips the 37 `test-first` specs to `verified`."
     },
     {
       "type": "paragraph",
@@ -49,13 +49,13 @@
       "ordered": false,
       "items": [
         {
-          "text": "**Single DuckDB replica for M1.** Async job state (cancel, poll) lives in the DuckDB service's in-process registry; with the nginx round-robin LB a cancel could land on the wrong replica. `duckdb-2` and `duckdb-lb` move behind a `scale` compose profile; the app talks to `duckdb-1` directly. Horizontal read scaling (Phase 8 / `07-scaling-boundaries.md`) revisits this with Postgres-backed job state."
+          "text": "**Single DuckDB replica for M1.** Async job state (cancel, poll) lives in the DuckDB service's in-process registry; with the nginx round-robin LB a cancel could land on the wrong replica. `duckdb-2` and `duckdb-lb` move behind a `scale` compose profile; the app talks to `duckdb-1` directly. Horizontal read scaling (Phase 8 / `scaling.html`) revisits this with Postgres-backed job state."
         },
         {
           "text": "**Compose port conflict fixed by moving the DuckDB service to HTTP :6321.** `postgres` and `duckdb-lb` both publish 5432 today — the stack cannot start. The DuckDB service speaks HTTP (Axum), not the Postgres wire protocol, so 5432 was never right for it; `DUCKDB_PORT` in the app env follows."
         },
         {
-          "text": "**Auth deferred to M2.** The test suite sends no tokens, so M1 runs the API unauthenticated on the private compose network (DuckDB trusts the control plane — per `AUTH_MODULE.md` that trust is the design anyway). SPEC-038..040 remain `draft`."
+          "text": "**Auth deferred to M2.** The test suite sends no tokens, so M1 runs the API unauthenticated on the private compose network (DuckDB trusts the control plane — per `auth.html` that trust is the design anyway). SPEC-038..040 remain `draft`."
         },
         {
           "text": "**Oban from the start, no in-memory job shortcuts.** The async, cancel and retry tests (API-021..025, API-031..037) need durable jobs; an in-memory registry would just be thrown away at M2."
@@ -495,7 +495,7 @@
           "text": "`specs/spec.yml` phase badges (2/4) track IMPLEMENTATION_HIERARCHY progress; Task 8's status flip is the dashboard going green"
         },
         {
-          "text": "`architecture/ducklake-control-plane/03-duckdb-service.md` and `06-data-flows.md` govern the service's internal design; deviate only with a note back into those docs"
+          "text": "`duckdb-service.html` and `data-flows.html` govern the service's internal design; deviate only with a note back into those docs"
         },
         {
           "text": "Phase 6–8 (LiveView UI, dbt, hardening) are explicitly out of scope for M1"

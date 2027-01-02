@@ -40,13 +40,13 @@
       "ordered": false,
       "items": [
         {
-          "text": "**Multi-writer is becoming possible, but isn't relied on.** The Quack remote protocol turns DuckDB into a client/server database with multiple writers, but it is beta as of DuckDB v1.5.2. The design deliberately serialises writers in the control plane instead — see [03](03-duckdb-service.md)."
+          "text": "**Multi-writer is becoming possible, but isn't relied on.** The Quack remote protocol turns DuckDB into a client/server database with multiple writers, but it is beta as of DuckDB v1.5.2. The design deliberately serialises writers in the control plane instead — see [03](duckdb-service.html)."
         },
         {
-          "text": "**Multi-engine interop is improving, still behind Iceberg.** DuckLake's 1.0 client list includes Spark, Trino, DataFusion, and Pandas, and 0.3 added Iceberg read/write interop — but most connectors are work-in-progress and native Athena / Snowflake / BigQuery reads aren't there yet. For hardened cross-engine interop, Iceberg remains ahead. (The 1.0 client-list and 0.3 Iceberg figures are illustrative — verify against current DuckLake release notes.) See [04](04-postgres-ducklake.md) and [07](07-scaling-boundaries.md)."
+          "text": "**Multi-engine interop is improving, still behind Iceberg.** DuckLake's 1.0 client list includes Spark, Trino, DataFusion, and Pandas, and 0.3 added Iceberg read/write interop — but most connectors are work-in-progress and native Athena / Snowflake / BigQuery reads aren't there yet. For hardened cross-engine interop, Iceberg remains ahead. (The 1.0 client-list and 0.3 Iceberg figures are illustrative — verify against current DuckLake release notes.) See [04](postgres.html) and [07](scaling.html)."
         },
         {
-          "text": "**\"No compaction\" applies to metadata, not data files.** Eliminating catalog servers and metadata compaction is real. Data-file compaction (merging many small Parquet files for scan efficiency) is still worthwhile and remains a job the DuckDB service runs — see Parquet management in [03](03-duckdb-service.md)."
+          "text": "**\"No compaction\" applies to metadata, not data files.** Eliminating catalog servers and metadata compaction is real. Data-file compaction (merging many small Parquet files for scan efficiency) is still worthwhile and remains a job the DuckDB service runs — see Parquet management in [03](duckdb-service.html)."
         }
       ]
     },

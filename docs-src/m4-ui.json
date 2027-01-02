@@ -2,7 +2,7 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "_Created 2026-12-17. Source of truth: architecture/UI_DESIGN.md._"
+      "text": "_Created 2026-12-17. Source of truth: ui-design.html._"
     },
     {
       "type": "heading",
@@ -11,7 +11,7 @@
     },
     {
       "type": "paragraph",
-      "text": "The browser surface: session auth + the six LiveViews (Dashboard, Query, Datasets, Table, Jobs, Ingest) per UI_DESIGN.md. Local-first — everything runs on the dev stack (:4010 + compose), no deploy step."
+      "text": "The browser surface: session auth + the six LiveViews (Dashboard, Query, Datasets, Table, Jobs, Ingest) per ui-design.html. Local-first — everything runs on the dev stack (:4010 + compose), no deploy step."
     },
     {
       "type": "paragraph",

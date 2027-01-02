@@ -11,7 +11,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Implement the token half of `architecture/AUTH_MODULE.md`: Bearer-token authentication for the whole `/v1` API plus role/grant authorization, fully covered by tests and specs. Interactive IdP login (Assent, session cookies, SPEC-040) stays deferred to M3 — it needs real IdP credentials and a UI, and the token path is independently valuable (CI, dbt runners, service accounts)."
+      "text": "Implement the token half of `auth.html`: Bearer-token authentication for the whole `/v1` API plus role/grant authorization, fully covered by tests and specs. Interactive IdP login (Assent, session cookies, SPEC-040) stays deferred to M3 — it needs real IdP credentials and a UI, and the token path is independently valuable (CI, dbt runners, service accounts)."
     },
     {
       "type": "paragraph",
@@ -197,7 +197,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "**File**: `docs/openapi.yaml`, `docs/auth.html`, `architecture/AUTH_MODULE.md`"
+          "text": "**File**: `docs/openapi.yaml`, `docs/auth.html`, `auth.html`"
         },
         {
           "text": "**Description**: openapi gains `securitySchemes` (Bearer) + 401/403 responses; `python3 validate_openapi.py` green; docs/auth.html rewritten to match the REAL shapes (seeded dev tokens, actual 401/403 bodies) and verified via `docs/preview.sh`; AUTH_MODULE router sketch fixed (health outside auth) and the key_prefix flaw noted (first 8 chars of the random part, not the constant `pk_live_` — otherwise D1's prefix lookup narrows to nothing)."
@@ -263,7 +263,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "`AUTH_MODULE.md` is the design contract — plugs, flows, D1–D6 decisions implemented as written except where this plan notes deviations (health, session stub)"
+          "text": "`auth.html` is the design contract — plugs, flows, D1–D6 decisions implemented as written except where this plan notes deviations (health, session stub)"
         },
         {
           "text": "CI's `migrate_and_seed` release eval picks up token seeds automatically; pytest env defaults to the seeded admin token"

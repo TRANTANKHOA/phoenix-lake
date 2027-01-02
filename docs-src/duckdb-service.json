@@ -475,7 +475,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "**`interactive`** — low-latency reads that time out of the synchronous path ([02](02-phoenix-app.md#query-routing)); small, fast, high priority."
+          "text": "**`interactive`** — low-latency reads that time out of the synchronous path ([02](phoenix.html)); small, fast, high priority."
         },
         {
           "text": "**`ingest`** — file promotion and landing writes."
@@ -732,7 +732,7 @@
     },
     {
       "type": "paragraph",
-      "text": "The same single Postgres also holds the app database; the Phoenix-side pool (Ecto/DBConnection) and the multi-pod PgBouncer posture are spec'd in [04 — App vs catalog database boundary → Connection pooling](04-postgres-ducklake.md#connection-pooling-proposed)."
+      "text": "The same single Postgres also holds the app database; the Phoenix-side pool (Ecto/DBConnection) and the multi-pod PgBouncer posture are spec'd in [04 — App vs catalog database boundary → Connection pooling](postgres.html)."
     },
     {
       "type": "quote",
@@ -779,7 +779,7 @@
     },
     {
       "type": "paragraph",
-      "text": "The service **trusts the control plane for *authorization*** — Phoenix has already scoped each request to the tables the caller may read before it reaches DuckDB (see [02 — Auth](02-phoenix-app.md#auth), and \"What the service does not do\" below). But trust is not blind: plain HTTP carries no caller identity, so the service must still verify that *the caller is the control plane*, in two layers:"
+      "text": "The service **trusts the control plane for *authorization*** — Phoenix has already scoped each request to the tables the caller may read before it reaches DuckDB (see [02 — Auth](phoenix.html), and \"What the service does not do\" below). But trust is not blind: plain HTTP carries no caller identity, so the service must still verify that *the caller is the control plane*, in two layers:"
     },
     {
       "type": "list",
@@ -1055,7 +1055,7 @@
     },
     {
       "type": "html",
-      "text": "<div class=\"related\">\n  <span class=\"related-label\">References</span>\n  <div class=\"related-grid\">\n    <a href=\"https://duckdb.org/docs/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckDB Docs</span>\n      <span class=\"desc\">Official DuckDB documentation</span>\n    </a>\n    <a href=\"https://ducklake.select/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckLake Extension</span>\n      <span class=\"desc\">Catalog-backed table format for DuckDB</span>\n    </a>\n    <a href=\"https://duckdb.org/docs/extensions/httpfs.html\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">httpfs Extension</span>\n      <span class=\"desc\">HTTP/S3 file access for DuckDB</span>\n    </a>\n    <a href=\"https://github.com/TRANTANKHOA/phoenix-lake/blob/main/architecture/ducklake-control-plane/03-duckdb-service.md\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">Full Design Doc</span>\n      <span class=\"desc\">03-duckdb-service.md — process model, concurrency, deployment</span>\n    </a>\n  </div>\n</div>"
+      "text": "<div class=\"related\">\n  <span class=\"related-label\">References</span>\n  <div class=\"related-grid\">\n    <a href=\"https://duckdb.org/docs/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckDB Docs</span>\n      <span class=\"desc\">Official DuckDB documentation</span>\n    </a>\n    <a href=\"https://ducklake.select/\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">DuckLake Extension</span>\n      <span class=\"desc\">Catalog-backed table format for DuckDB</span>\n    </a>\n    <a href=\"https://duckdb.org/docs/extensions/httpfs.html\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">httpfs Extension</span>\n      <span class=\"desc\">HTTP/S3 file access for DuckDB</span>\n    </a>\n    <a href=\"https://github.duckdb-service.html\" class=\"related-link\" target=\"_blank\">\n      <span class=\"name\">Full Design Doc</span>\n      <span class=\"desc\">duckdb-service.html — process model, concurrency, deployment</span>\n    </a>\n  </div>\n</div>"
     }
   ],
   "page": "duckdb-service",
