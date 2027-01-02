@@ -62,19 +62,25 @@ defmodule PhoenixLakeWeb.QueryLive do
       <div class="banner banner-error">No readable databases for this account.</div>
     <% else %>
       <div class="toolbar">
+        <!-- one-input phx-forms: bare per-input phx-change outside a
+            form never reaches the server (dogfood find) -->
         <label>Database
-          <select phx-change="database" id="database">
-            <%= for db <- @databases do %>
-              <option value={db} selected={db == @database}><%= db %></option>
-            <% end %>
-          </select>
+          <form phx-change="database">
+            <select name="database" id="database">
+              <%= for db <- @databases do %>
+                <option value={db} selected={db == @database}><%= db %></option>
+              <% end %>
+            </select>
+          </form>
         </label>
         <label>Timeout
-          <select phx-change="timeout">
-            <%= for {label, ms} <- @timeout_choices do %>
-              <option value={ms} selected={ms == @timeout_ms}><%= label %></option>
-            <% end %>
-          </select>
+          <form phx-change="timeout">
+            <select name="timeout_ms">
+              <%= for {label, ms} <- @timeout_choices do %>
+                <option value={ms} selected={ms == @timeout_ms}><%= label %></option>
+              <% end %>
+            </select>
+          </form>
         </label>
         <button phx-click="run" phx-disable-with="Running…">▶ Run query</button>
         <%= if @job_id do %>
