@@ -152,7 +152,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "The largest query intermediate (hash table, sort buffer, group-by state) fits in one machine's RAM. See [07 — Scaling boundaries](07-scaling-boundaries.md)."
+          "text": "The largest query intermediate (hash table, sort buffer, group-by state) fits in one machine's RAM. See [07 — Scaling boundaries](scaling.html)."
         },
         {
           "text": "Concurrency is bounded and managed by the control plane, not pushed onto a single shared DuckDB instance."

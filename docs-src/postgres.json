@@ -6,7 +6,7 @@
     },
     {
       "type": "paragraph",
-      "text": "One Postgres instance — **PostgreSQL 16, single instance** — serves two roles: the application database and the DuckLake catalog. Every project gets three DuckLake catalogs (landing, refining, reporting). Keeping them together is a deliberate simplification. (16 is the pinned major version; a single instance is the locked deployment shape — see [07 — Scaling boundaries](07-scaling-boundaries.md).)"
+      "text": "One Postgres instance — **PostgreSQL 16, single instance** — serves two roles: the application database and the DuckLake catalog. Every project gets three DuckLake catalogs (landing, refining, reporting). Keeping them together is a deliberate simplification. (16 is the pinned major version; a single instance is the locked deployment shape — see [07 — Scaling boundaries](scaling.html).)"
     },
     {
       "type": "html",
@@ -31,11 +31,11 @@
     },
     {
       "type": "paragraph",
-      "text": "The control-plane state described in [02](02-phoenix-app.md). Phoenix owns these tables; DuckLake's catalog tables (snapshots, data files, …) are managed internally by the extension and are never read or written by Phoenix — clean separation, no overlap. This is read and written by Phoenix on every request and job."
+      "text": "The control-plane state described in [02](phoenix.html). Phoenix owns these tables; DuckLake's catalog tables (snapshots, data files, …) are managed internally by the extension and are never read or written by Phoenix — clean separation, no overlap. This is read and written by Phoenix on every request and job."
     },
     {
       "type": "paragraph",
-      "text": "**Users & Auth** (canonical schema in [AUTH_MODULE](../AUTH_MODULE.md))"
+      "text": "**Users & Auth** (canonical schema in [AUTH_MODULE](auth.html))"
     },
     {
       "type": "list",
@@ -93,7 +93,7 @@
       "ordered": false,
       "items": [
         {
-          "text": "`oban_jobs` — `queue` (interactive | ingest | transform | maintenance), `state` (available | executing | completed | retryable), `args` (jsonb job arguments), `errors` (jsonb error history), `attempts`, `scheduled_at`. Managed by the Oban library; unique constraint on `project_id` for the transform queue (one dbt run per project at a time — see [03](03-duckdb-service.md))."
+          "text": "`oban_jobs` — `queue` (interactive | ingest | transform | maintenance), `state` (available | executing | completed | retryable), `args` (jsonb job arguments), `errors` (jsonb error history), `attempts`, `scheduled_at`. Managed by the Oban library; unique constraint on `project_id` for the transform queue (one dbt run per project at a time — see [03](duckdb-service.html))."
         }
       ]
     },
@@ -280,7 +280,7 @@
     },
     {
       "type": "paragraph",
-      "text": "**Row-Level Security — deliberately not used.** Authorization is enforced in the Phoenix application layer (the `grants` table + the role check in `validate_token`, see [AUTH_MODULE](../AUTH_MODULE.md)), consistent with the locked \"control plane is trusted\" model: Phoenix authenticates the caller and checks grants before issuing any SQL, so every catalog/data access has already been authorized by the time it reaches the DB. RLS is omitted as a deliberate simplicity trade-off rather than forgotten; it can be layered in later as defense-in-depth if a multi-tenant or shared-DB deployment ever needs it."
+      "text": "**Row-Level Security — deliberately not used.** Authorization is enforced in the Phoenix application layer (the `grants` table + the role check in `validate_token`, see [AUTH_MODULE](auth.html)), consistent with the locked \"control plane is trusted\" model: Phoenix authenticates the caller and checks grants before issuing any SQL, so every catalog/data access has already been authorized by the time it reaches the DB. RLS is omitted as a deliberate simplicity trade-off rather than forgotten; it can be layered in later as defense-in-depth if a multi-tenant or shared-DB deployment ever needs it."
     },
     {
       "type": "quote",
@@ -452,7 +452,7 @@
     },
     {
       "type": "paragraph",
-      "text": "The DuckLake catalog format is young. Third-party connectors are emerging — DuckLake's 1.0 client list includes Spark, Trino, DataFusion, and Pandas, and DuckLake 0.3 added Iceberg read/write interop — but most are work-in-progress, and native reads from Athena, Snowflake, and BigQuery are not there yet. For broad, production multi-engine interop, Iceberg remains the more mature choice today. If that interop is a hard requirement, this catalog choice is the wrong one — see [07 — Scaling boundaries](07-scaling-boundaries.md)."
+      "text": "The DuckLake catalog format is young. Third-party connectors are emerging — DuckLake's 1.0 client list includes Spark, Trino, DataFusion, and Pandas, and DuckLake 0.3 added Iceberg read/write interop — but most are work-in-progress, and native reads from Athena, Snowflake, and BigQuery are not there yet. For broad, production multi-engine interop, Iceberg remains the more mature choice today. If that interop is a hard requirement, this catalog choice is the wrong one — see [07 — Scaling boundaries](scaling.html)."
     },
     {
       "type": "heading",

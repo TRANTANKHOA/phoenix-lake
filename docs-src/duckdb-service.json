@@ -685,7 +685,7 @@
     },
     {
       "type": "quote",
-      "text": "**Target engine: DuckDB v1.5.2** (current as of mid-2026). The Quack multi-writer remote protocol exists at this version but is still beta, which is why this design serialises writers itself rather than relying on it — see [08 — Design validation](08-validation.md)."
+      "text": "**Target engine: DuckDB v1.5.2** (current as of mid-2026). The Quack multi-writer remote protocol exists at this version but is still beta, which is why this design serialises writers itself rather than relying on it — see [08 — Design validation](duckdb-service.html)."
     },
     {
       "type": "heading",

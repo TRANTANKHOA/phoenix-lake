@@ -56,7 +56,7 @@
           "text": "Throttling heavy work via separate Oban queues."
         },
         {
-          "text": "Target interactive-query **P95 < 5 s** (the synchronous deadline in [02](02-phoenix-app.md)); slower queries are demoted to Oban jobs."
+          "text": "Target interactive-query **P95 < 5 s** (the synchronous deadline in [02](phoenix.html)); slower queries are demoted to Oban jobs."
         }
       ]
     },
@@ -103,7 +103,7 @@
           "text": "**Scale up first.** Bigger machine, better partitioning, more aggressive materialization. This buys a surprising amount of room and keeps the simple architecture."
         },
         {
-          "text": "**Scale reads horizontally.** Before leaving DuckDB, add read-only containers behind a load balancer (the pool model in [03](03-duckdb-service.md)). Each independently attaches the same DuckLake catalog and reads the same S3 Parquet, so interactive read concurrency rises without giving up single-node-per-query simplicity. Writers stay serialized — this scales reads, not writes."
+          "text": "**Scale reads horizontally.** Before leaving DuckDB, add read-only containers behind a load balancer (the pool model in [03](duckdb-service.html)). Each independently attaches the same DuckLake catalog and reads the same S3 Parquet, so interactive read concurrency rises without giving up single-node-per-query simplicity. Writers stay serialized — this scales reads, not writes."
         },
         {
           "text": "**Offload the heavy minority.** Keep DuckDB for the 90% of workloads that fit, and route the few genuinely distributed queries to an existing Spark/Trino/ Athena platform. Most teams never need more than this hybrid."

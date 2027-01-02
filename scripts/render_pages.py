@@ -100,7 +100,7 @@ def _require(b, what, where):
         if b.get("mode", "embed") not in ("embed", "link"):
             raise SystemExit(f"FAIL {where}: diagram mode must be embed|link")
         return
-    if not str(b.get("text", b.get("title", "")) or "").strip() and t not in ("list", "table", "mermaid"):
+    if not str(b.get("text", b.get("title", "")) or "").strip() and t not in ("list", "table", "mermaid", "specs", "cards", "stats"):
         raise SystemExit(f"FAIL {where}: {t} block missing text")
     if t == "heading" and b.get("level") not in (2, 3, 4):
         raise SystemExit(f"FAIL {where}: heading level must be 2|3|4")
@@ -110,6 +110,29 @@ def _require(b, what, where):
         for it in b["items"]:
             if not isinstance(it, dict) or not str(it.get("text", "")).strip():
                 raise SystemExit(f"FAIL {where}: list item missing text")
+    if t == "specs":
+        if not isinstance(b.get("rows"), list) or not b["rows"]:
+            raise SystemExit(f"FAIL {where}: specs block missing rows")
+        for r in b["rows"]:
+            if not isinstance(r, dict) or not str(r.get("label", "")).strip() or not str(r.get("value", "")).strip():
+                raise SystemExit(f"FAIL {where}: specs row needs label + value")
+    if t == "cards":
+        if not isinstance(b.get("items"), list) or not b["items"]:
+            raise SystemExit(f"FAIL {where}: cards block missing items")
+        for it in b["items"]:
+            if not isinstance(it, dict) or not str(it.get("title", "")).strip() or not str(it.get("text", "")).strip():
+                raise SystemExit(f"FAIL {where}: card needs title + text")
+    if t == "stats":
+        if not isinstance(b.get("items"), list) or not b["items"]:
+            raise SystemExit(f"FAIL {where}: stats block missing items")
+        for it in b["items"]:
+            if not isinstance(it, dict) or not str(it.get("num", "")).strip() or not str(it.get("label", "")).strip():
+                raise SystemExit(f"FAIL {where}: stat needs num + label")
+    if t == "callout":
+        if not str(b.get("text", "")).strip():
+            raise SystemExit(f"FAIL {where}: callout missing text")
+        if b.get("variant", "blue") not in ("blue", "green", "red", "yellow", "invariant"):
+            raise SystemExit(f"FAIL {where}: callout variant must be blue|green|red|yellow|invariant")
     if t == "table":
         if not isinstance(b.get("header"), list) or not isinstance(b.get("rows"), list):
             raise SystemExit(f"FAIL {where}: table block needs header[] and rows[]]")
@@ -170,6 +193,35 @@ def render_block(b, where):
         return b["text"]
     if t == "mermaid":
         return f'<div class="mermaid">\n{b["text"]}\n</div>'
+    if t == "specs":
+        # .spec-rows label/value tables (site CSS owns the styling)
+        rows = "\n".join(
+            f'<div class="spec-row"><div class="spec-label">{inline(r["label"])}</div>'
+            f'<div class="spec-value">{inline(r["value"])}</div></div>'
+            for r in b["rows"])
+        return f'<div class="spec-rows">\n{rows}\n</div>'
+    if t == "cards":
+        # .card-grid cards; optional per-card accent colour on the left border
+        items = []
+        for it in b["items"]:
+            style = f' style="border-left:3px solid {it["accent"]};"' if it.get("accent") else ""
+            items.append(f'<div class="card"{style}>\n<p class="card-title">{inline(it["title"])}</p>\n'
+                         f'<p class="card-desc">{inline(it["text"])}</p>\n</div>')
+        return '<div class="card-grid">\n' + "\n".join(items) + '\n</div>'
+    if t == "stats":
+        items = "\n".join(
+            f'<div class="stat"><span class="num">{it["num"]}</span>'
+            f'<span class="label">{inline(it["label"])}</span></div>'
+            for it in b["items"])
+        return f'<div class="stat-grid">\n{items}\n</div>'
+    if t == "callout":
+        # variant: blue|green|red|yellow → .info info-<variant>;
+        # "invariant" → .invariant-callout
+        variant = b.get("variant", "blue")
+        text = inline(b["text"])
+        if variant == "invariant":
+            return f'<div class="invariant-callout">\n<p>{text}</p>\n</div>'
+        return f'<div class="info info-{variant}">{text}</div>'
     if t == "diagram":
         return diagram_figure(b, where)
     raise SystemExit(f"FAIL {where}: unknown block type `{t}`")
