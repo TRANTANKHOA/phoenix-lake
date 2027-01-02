@@ -1,0 +1,205 @@
+{
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "_Created 2026-12-17. Source of truth: architecture/UI_DESIGN.md._"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Overview"
+    },
+    {
+      "type": "paragraph",
+      "text": "The browser surface: session auth + the six LiveViews (Dashboard, Query, Datasets, Table, Jobs, Ingest) per UI_DESIGN.md. Local-first — everything runs on the dev stack (:4010 + compose), no deploy step."
+    },
+    {
+      "type": "paragraph",
+      "text": "**Definition of done**"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "Login (API-token based, session cookie) gates every page; logout works"
+        },
+        {
+          "text": "Dashboard with stats + health + active jobs; Query builder with sync + async poll results; Datasets browser + Table detail (schema, stats, recent ingestions); Job monitor with cancel/retry; Ingest upload with live status"
+        },
+        {
+          "text": "Grant-gated actions (viewer read-only; ingest for editors+)"
+        },
+        {
+          "text": "mix tests for the auth flow + key LiveViews; specs updated; CI green"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Scope cuts (v1, honest)"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "IdP/OAuth login (needs real credentials) — token login instead"
+        },
+        {
+          "text": "Snapshot time-travel (needs DuckLake catalog queries) — deferred"
+        },
+        {
+          "text": "CSV/Parquet export — deferred"
+        },
+        {
+          "text": "PubSub live push — 2-5s polling (follow-up to wire topics)"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Implementation Tasks"
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 1: P1 hardening + local ergonomics"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "read_only persisted on the job row (migration; worker + retry read it)"
+        },
+        {
+          "text": "cross-database guard on REST /v1/query for non-admin callers"
+        },
+        {
+          "text": "bin/dev.sh: containers + app :4010 + health waits, one command"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 2: Session auth"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "LoginLive: token paste + seeded dev identities (dev convenience)"
+        },
+        {
+          "text": "Plugs.Auth session branch: session-stored user_id/token_id lookup"
+        },
+        {
+          "text": "logout; :browser pipeline with fetch_session/flash + protect_from_forgery"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 3: App shell"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Root layout, navbar with active state, app.css with UI_DESIGN tokens"
+        },
+        {
+          "text": "Router: browser pipeline + auth gate; /dev/dashboard (dev only)"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 4: DashboardLive"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "stat cards (databases/tables/queries/storage), health panel, active jobs, recent queries; 5s poll"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 5: QueryLive"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "database select, SQL editor, Run → sync-or-async flip with poll, results table (capped), recent query history"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 6: DatasetsLive + TableLive"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "database cards → table list → table detail (schema viewer, stats, recent ingestions); grant-gated actions"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 7: JobsLive"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "status/queue filters, 2s poll, cancel/retry, detail expansion"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 8: IngestLive"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "file upload (live_file_input or simple form), table name, job status poll with row counts"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 9: Tests + specs + CI + docs sync"
+    }
+  ],
+  "page": "m4-ui",
+  "title": "M4 — UI Notes — Phoenix Lake",
+  "subtitle": "UI milestone working notes.",
+  "active": "m4-ui.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/m4-ui.json",
+  "source_name": "docs-src/m4-ui.json"
+}

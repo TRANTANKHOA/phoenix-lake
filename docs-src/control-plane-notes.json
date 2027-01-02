@@ -1,0 +1,272 @@
+{
+  "blocks": [
+    {
+      "type": "hr"
+    },
+    {
+      "type": "paragraph",
+      "text": "name: phoenix-lake kind: design owner: data-platform description: Greenfield \"minimum viable lakehouse\" design — Elixir/Phoenix as the control plane, DuckDB as the analytical engine, Postgres holding both app metadata and the DuckLake catalog, and Parquet on S3. ---"
+    },
+    {
+      "type": "paragraph",
+      "text": "A greenfield design sketch for a small-to-mid analytical lakehouse with far fewer moving parts than a Spark / Glue / Athena / Airflow stack. Elixir is the control plane; DuckDB is the data plane; one Postgres holds both app metadata and the DuckLake catalog; Parquet data lives on S3. Full design lives under `architecture/ducklake-control-plane/`."
+    },
+    {
+      "type": "quote",
+      "text": "This is a design proposal, not a deployed service. It does **not** replace the existing Iceberg + Athena + Glue platform — it targets workloads where the largest query intermediate fits in one machine's RAM and concurrency is bounded."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Overview"
+    },
+    {
+      "type": "paragraph",
+      "text": "The system splits cleanly into a **control plane** and a **data plane**."
+    },
+    {
+      "type": "paragraph",
+      "text": "Elixir/Phoenix is the control plane: it terminates HTTP and the LiveView UI, authenticates and authorizes every request, schedules background work through Oban, and records what work exists and what state it is in. It holds decisions about data, not data itself."
+    },
+    {
+      "type": "paragraph",
+      "text": "DuckDB is the data plane: it does the CPU- and memory-heavy work — scanning Parquet, joining, aggregating, writing new Parquet — in a long-running DuckDB service (a Rust/Axum process with a warm, persistent read connection), deliberately kept off the BEAM scheduler."
+    },
+    {
+      "type": "paragraph",
+      "text": "One Postgres instance underpins both: app metadata for Phoenix, and three DuckLake catalogs (landing, refining, reporting) for the lake. S3 holds the only large durable copy of the data, as immutable Parquet, across the three enforced DuckLake catalogs. Staging is a plain S3 prefix for incoming files."
+    },
+    {
+      "type": "paragraph",
+      "text": "Intended users: internal analytics, operational BI, embedded reporting, and small-to-mid data marts on a new product where fewer services matter more than distributed scale."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Business logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "Three flows exercise the whole system:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Ingestion** — Parquet files are dropped into a staging S3 prefix, validated and authorized, promoted to the landing DuckLake catalog, and published as a new snapshot in one Postgres transaction."
+        },
+        {
+          "text": "**Query** — small interactive queries run synchronously against DuckDB and stream rows back; expensive queries become Oban jobs and return a handle. Either way DuckDB reads the current snapshot's file list, prunes partitions, and scans only what it needs."
+        },
+        {
+          "text": "**Transformation** — dbt models read from landing, transform data, and write to refining or reporting. Each run is an Oban job that publishes a new DuckLake snapshot atomically."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "The invariant across all three: **write immutable Parquet first, then publish via a Postgres transaction.** Readers always see a consistent snapshot; concurrency reduces to \"one writer per table, unlimited readers\", enforced by the control plane."
+    },
+    {
+      "type": "paragraph",
+      "text": "Consumers: dashboards and the API surface results; downstream products read published snapshots."
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Ingest idempotency and evolution (as built)"
+    },
+    {
+      "type": "paragraph",
+      "text": "The ingest pipeline is content-addressed and self-registering:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Idempotent loads** — every upload carries a sha256 fingerprint; a (landing, table, sha256) may load exactly once. Re-delivery of the same file is acknowledged as a `duplicate` of the original job — no staging, no second load. Claims are released when a load fails, is cancelled, crashes mid-run, or is reaped by the sweeper, so failures never poison future re-posts."
+        },
+        {
+          "text": "**Auto-registration** — the first successful load IS the registration event: the catalog row is created from the live DuckDB schema with the true row count and the current DuckLake snapshot id. The catalog can no longer drift from the data plane (the \"queryable but unregistered\" trap is structural now)."
+        },
+        {
+          "text": "**Additive-only evolution** — later files may ADD columns (ALTER ADD COLUMN plus an explicit-column INSERT; the registry follows the live schema). Files that DROP columns or change a column's type fail before any write with a precise schema diff — landing stays clean. Dropping or retyping columns is an explicit migration, never a silent side effect of a file arriving."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Application architecture"
+    },
+    {
+      "type": "paragraph",
+      "text": "**Phoenix (control plane)**"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "Terminate HTTP/WebSocket; serve API and LiveView UI."
+        },
+        {
+          "text": "Authenticate and authorize every request at the table level before any work reaches DuckDB."
+        },
+        {
+          "text": "Route small bounded queries to a synchronous DuckDB call; route anything expensive to an Oban job and return a handle."
+        },
+        {
+          "text": "Supervise jobs via Oban queues separated by cost profile (`interactive`, `ingest`, `transform`, `maintenance`) so heavy work never starves quick work."
+        },
+        {
+          "text": "Read/write app metadata in Postgres; broadcast job and query events over PubSub so LiveView updates live."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "**DuckDB service (data plane)**"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "Run as a long-running service holding a warm, persistent read-only connection; open a temporary connection per write and serialize writes through a per-table writer queue so one writer owns a table at a time."
+        },
+        {
+          "text": "Resolve a table to its current snapshot via the DuckLake catalog, prune partitions, and scan only the needed Parquet from S3."
+        },
+        {
+          "text": "On ingestion/transformation, write Parquet then publish the new snapshot in a Postgres transaction — visible all-or-nothing."
+        },
+        {
+          "text": "Manage Parquet: right-size files, run data-file compaction, expire old snapshots, and delete now-unreferenced files (catalog-driven)."
+        },
+        {
+          "text": "Enforce per-query memory/row/time limits so a runaway query fails fast."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "One deployment form: a dedicated DuckDB service (a Rust/Axum process wrapping DuckDB) handles both interactive reads and batch writes. Phoenix and its Oban workers call it over HTTP; for dbt, a thin custom dbt adapter submits compiled SQL to this same service. DuckDB is never embedded in the BEAM or the Oban workers."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Infrastructure"
+    },
+    {
+      "type": "paragraph",
+      "text": "Proposed components, grouped by role:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Compute** — a Phoenix/Elixir cluster (web + Oban workers) and a DuckDB query service. The two scale on independent axes: web concurrency vs. query CPU/RAM."
+        },
+        {
+          "text": "**Postgres** — one managed instance serving two logical roles in separate schemas: app metadata (owned by Phoenix) and the DuckLake catalog (written by the DuckDB data plane, read by Phoenix). DuckLake supports Postgres as a first-class catalog database."
+        },
+        {
+          "text": "**S3** — Parquet data files only; no authoritative metadata. File layout is an optimisation concern (partition on filtered columns, right-size files), never a correctness one — the catalog defines table contents."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Per-environment differences follow the repo convention of a checked-in `config/{env}.yml` per environment (dev, prod, produs, prodae, prodbr) — the declarative source for things that vary by environment: Postgres instance size, DuckDB service CPU/RAM, S3 bucket names, and region. The `{env}.yml` and the **environment variables** are complementary, not competing:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "`config/{env}.yml` is the human-edited, version-controlled source per environment (sizes, regions, bucket names, queue limits)."
+        },
+        {
+          "text": "Environment variables are the **runtime interface** the Elixir release and the DuckDB service actually read (`DATABASE_URL`, `DUCKDB_HOST`/`DUCKDB_PORT`, `AWS_*` S3 credentials, `S3_BUCKET`, `STORAGE_BACKEND`, queue/pool sizes — see `docs/deployment.html` for the full list). A thin loader renders each `{env}.yml` into these vars at deploy time."
+        },
+        {
+          "text": "Secrets (`SECRET_KEY_BASE`, `WORKOS_API_KEY`, `DUCKDB_SERVICE_TOKEN`, DB and S3 credentials) are **never** placed in the yml — they are injected from the secret manager / deploy-time env into the same variables, overriding any non-secret defaults."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Build and deploy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Not yet built. A deployment would fit the existing CodePipeline model: source → build (Elixir release + DuckDB service image) → multi-account deploy per environment. Postgres provisioned as managed infrastructure; S3 buckets per env; the DuckDB service shipped as a container alongside the Phoenix release."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "External dependencies"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**DuckDB** — embedded analytical engine; one-writer/many-readers, single-process model. Multi-writer via the beta Quack remote protocol is not relied on."
+        },
+        {
+          "text": "**DuckLake** — lakehouse table format storing metadata in SQL and data in Parquet; provides snapshots, ACID with snapshot isolation, and schema evolution."
+        },
+        {
+          "text": "**Postgres** — app database, Oban backend, and DuckLake catalog."
+        },
+        {
+          "text": "**S3-compatible object storage** — Parquet on AWS S3 (plus GCS via S3 interop and Azure Blob via the `azure` storage adapter; see [03](ducklake-control-plane/03-duckdb-service.md))."
+        },
+        {
+          "text": "**Oban** — Postgres-backed job engine for ingestion, transformation, and compaction."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "References"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Full design set: `architecture/ducklake-control-plane/` (README + 10 docs)."
+        },
+        {
+          "text": "Design validation with sources: `architecture/ducklake-control-plane/08-validation.md`."
+        },
+        {
+          "text": "dbt integration: `architecture/ducklake-control-plane/09-dbt-integration.md`."
+        },
+        {
+          "text": "[DuckLake — SQL as a Lakehouse Format](https://ducklake.select/2025/05/27/ducklake-01/)"
+        },
+        {
+          "text": "[DuckDB Concurrency docs](https://duckdb.org/docs/current/connect/concurrency)"
+        },
+        {
+          "text": "[The Essential Guide to DuckLake — MotherDuck](https://motherduck.com/learn/ducklake-guide/)"
+        }
+      ]
+    }
+  ],
+  "page": "control-plane-notes",
+  "title": "DuckLake Control Plane — Phoenix Lake",
+  "subtitle": "The umbrella design note behind the chapter pages.",
+  "active": "control-plane-notes.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/control-plane-notes.json",
+  "source_name": "docs-src/control-plane-notes.json"
+}

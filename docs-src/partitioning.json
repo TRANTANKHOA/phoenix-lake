@@ -1,0 +1,339 @@
+{
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Partitioning in DuckLake is defined per-table via `ALTER TABLE ... SET PARTITIONED BY` and affects only new data written after the partition is set. Existing data keeps its original layout."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Supported transforms"
+    },
+    {
+      "type": "table",
+      "header": [
+        "Transform",
+        "Expression",
+        "Use case"
+      ],
+      "rows": [
+        [
+          "identity",
+          "`col_name`",
+          "Low-cardinality columns (region, status, tenant)"
+        ],
+        [
+          "bucket",
+          "`bucket(N, col_name)`",
+          "Hash distribution for even spread"
+        ],
+        [
+          "year",
+          "`year(ts)`",
+          "Annual partitioning"
+        ],
+        [
+          "month",
+          "`month(ts)`",
+          "Monthly partitioning"
+        ],
+        [
+          "day",
+          "`day(ts)`",
+          "Daily partitioning"
+        ],
+        [
+          "hour",
+          "`hour(ts)`",
+          "Hourly partitioning (high-volume streams)"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Partitioning by table type"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Fact tables (events, transactions, logs)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Partition by time. Most queries filter by time range, and high-cardinality fact data benefits most from time pruning."
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "ALTER TABLE events SET PARTITIONED BY (year(event_ts), month(event_ts));"
+    },
+    {
+      "type": "paragraph",
+      "text": "When to use daily vs monthly:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Daily** — tables with 100M+ rows/month; queries typically hit a single day"
+        },
+        {
+          "text": "**Monthly** — tables with 10M–100M rows/month; daily creates too many small files"
+        },
+        {
+          "text": "**Hourly** — streaming ingestion with 1B+ rows/day; rare in practice"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Entity tables (users, products, orders)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Partition by a low-cardinality business dimension. Queries typically scope to a single business unit, tenant, or region."
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "ALTER TABLE orders SET PARTITIONED BY (region, month(ordered_at));\nALTER TABLE users SET PARTITIONED BY (tenant_id);"
+    },
+    {
+      "type": "paragraph",
+      "text": "When to use composite partitioning:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "When queries always filter by **both** dimensions (e.g., tenant + time)"
+        },
+        {
+          "text": "When one dimension alone produces partitions that are too large"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Dimension tables (lookup, reference)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Do not partition small dimension tables. The overhead of partition management exceeds the pruning benefit when the entire table fits in memory."
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "-- Don't partition: < 1GB, < 10M rows\nALTER TABLE countries RESET PARTITIONED BY;\nALTER TABLE status_codes RESET PARTITIONED BY;"
+    },
+    {
+      "type": "paragraph",
+      "text": "When to partition a dimension:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Large dimension (10M+ rows, >1GB) with time-based queries"
+        },
+        {
+          "text": "Slowly changing dimensions where historical snapshots matter"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Large dimensions (slowly changing, high-cardinality)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Use bucket partitioning for even distribution when the partition key has skewed cardinality (e.g., user IDs where some users have disproportionate activity)."
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "ALTER TABLE user_profiles SET PARTITIONED BY (bucket(16, user_id));\nALTER TABLE user_profiles SET PARTITIONED BY (bucket(16, user_id), month(updated_at));"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bucketing ensures uniform file sizes regardless of data distribution."
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Time-series aggregates (materialized reports)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Partition by the time grain that matches the query pattern. Dashboard queries typically hit a single month or week."
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "ALTER TABLE daily_revenue SET PARTITIONED BY (year(day), month(day));\nALTER TABLE hourly_metrics SET PARTITIONED BY (day(metric_ts));"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Multi-tenant SaaS"
+    },
+    {
+      "type": "paragraph",
+      "text": "Partition by tenant first, then time. This gives row-level isolation by tenant and time pruning within each tenant."
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "ALTER TABLE tenant_events SET PARTITIONED BY (tenant_id, month(event_ts));"
+    },
+    {
+      "type": "paragraph",
+      "text": "When to skip tenant partitioning:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Tenant count is low (<100) and queries rarely scope to a single tenant"
+        },
+        {
+          "text": "Tables are small enough that tenant filtering via WHERE is sufficient"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Rules of thumb"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "**Partition on columns queries filter on**, not columns they select"
+        },
+        {
+          "text": "**Target 100MB–1GB per partition** — small enough to prune, large enough to scan efficiently"
+        },
+        {
+          "text": "**Avoid high-cardinality partition keys** (e.g., `user_id` without bucketing) — creates millions of tiny files"
+        },
+        {
+          "text": "**Dimension tables under 1GB rarely need partitioning**"
+        },
+        {
+          "text": "**If a partition has <1000 rows**, it's probably too granular"
+        },
+        {
+          "text": "**Composite partitions** (tenant + time) work when queries always filter by both dimensions"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "DuckLake-specific behavior"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Partitioning affects **only new data** — existing data keeps its original layout"
+        },
+        {
+          "text": "Partition keys are stored in **catalog metadata**, not in file paths"
+        },
+        {
+          "text": "Partition layout can **evolve over time** — change keys without rewriting existing data"
+        },
+        {
+          "text": "DuckLake uses **file-level zone maps** (min/max stats) for automatic pruning"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Choosing the right grain"
+    },
+    {
+      "type": "table",
+      "header": [
+        "Rows/month",
+        "Recommended grain",
+        "Example"
+      ],
+      "rows": [
+        [
+          "< 1M",
+          "No partitioning or monthly",
+          "Small lookup, slow-changing dimension"
+        ],
+        [
+          "1M–100M",
+          "Monthly",
+          "Standard fact table, most entity tables"
+        ],
+        [
+          "100M–1B",
+          "Daily",
+          "High-volume events, clickstream"
+        ],
+        [
+          "1B+",
+          "Hourly or bucket",
+          "Real-time streams, IoT sensor data"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Monitoring partition health"
+    },
+    {
+      "type": "paragraph",
+      "text": "Check for partitions that are too small or too large:"
+    },
+    {
+      "type": "code",
+      "lang": "sql",
+      "text": "-- List partition sizes by querying the DuckLake catalog metadata directly.\n-- DuckLake exposes its catalog as standard SQL tables (ducklake_data_file,\n-- ducklake_table, ...) — see 04-postgres-ducklake.md \"Catalog physical schema\".\n-- ⚠ verify column names against the installed DuckLake (0.4) catalog spec\n--    (https://ducklake.select/docs/stable/specification/tables/overview.html — 28 tables);\n--    the names below are the reference shape, not a guaranteed schema.\n-- Partition values live in ducklake_file_partition_value, not on ducklake_data_file itself.\nSELECT\n  fpv.partition_value,\n  COUNT(*) AS file_count,\n  SUM(df.file_size_bytes) / 1024 / 1024 AS size_mb\nFROM ducklake_file_partition_value fpv\nJOIN ducklake_data_file df USING (data_file_id)\nWHERE df.table_id = (SELECT table_id FROM ducklake_table WHERE table_name = 'events')\nGROUP BY fpv.partition_value\nORDER BY size_mb DESC;"
+    },
+    {
+      "type": "paragraph",
+      "text": "Signs of bad partitioning:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Partitions with <1000 rows → too granular, merge or remove partition key"
+        },
+        {
+          "text": "Partitions with >10GB → too coarse, add a finer time grain"
+        },
+        {
+          "text": "Many empty partitions → data doesn't match the partition expression"
+        }
+      ]
+    }
+  ],
+  "page": "partitioning",
+  "title": "Partitioning Strategy — Phoenix Lake",
+  "subtitle": "How tables are partitioned across the three catalogs, and why.",
+  "active": "partitioning.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/partitioning.json",
+  "source_name": "docs-src/partitioning.json"
+}

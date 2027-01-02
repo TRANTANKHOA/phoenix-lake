@@ -1,0 +1,512 @@
+{
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "_Created 2026-12-01_"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Overview"
+    },
+    {
+      "type": "paragraph",
+      "text": "Make all 39 integration tests in `tests/test_api.py` pass against a local `docker-compose up` stack, then stop CI from skipping them. This completes the critical path of `architecture/IMPLEMENTATION_HIERARCHY.md` (Phase 1 → 2 → 3 → 4, plus the Oban slice of Phase 5 that async query/ingest tests demand) and flips the 37 `test-first` specs to `verified`."
+    },
+    {
+      "type": "paragraph",
+      "text": "The contract is already fixed from three directions — `docs/openapi.yaml`, the 39 anchored tests, and `specs/spec.yml` — so this milestone is pure implementation. No new API surface is designed here."
+    },
+    {
+      "type": "paragraph",
+      "text": "**Definition of done**"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        {
+          "text": "`docker-compose up -d` then `python3 tests/test_api.py` → 39/39 green"
+        },
+        {
+          "text": "CI `API Tests` job executes (the `curl -sf … || exit 0` skip guard removed)"
+        },
+        {
+          "text": "Spec Gate green; all phase-2/phase-4 specs flipped `test-first → verified`; the 3 auth drafts stay `draft` (auth is M2)"
+        },
+        {
+          "text": "`mix test` green in `app/`"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Architecture Decisions"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Single DuckDB replica for M1.** Async job state (cancel, poll) lives in the DuckDB service's in-process registry; with the nginx round-robin LB a cancel could land on the wrong replica. `duckdb-2` and `duckdb-lb` move behind a `scale` compose profile; the app talks to `duckdb-1` directly. Horizontal read scaling (Phase 8 / `07-scaling-boundaries.md`) revisits this with Postgres-backed job state."
+        },
+        {
+          "text": "**Compose port conflict fixed by moving the DuckDB service to HTTP :6321.** `postgres` and `duckdb-lb` both publish 5432 today — the stack cannot start. The DuckDB service speaks HTTP (Axum), not the Postgres wire protocol, so 5432 was never right for it; `DUCKDB_PORT` in the app env follows."
+        },
+        {
+          "text": "**Auth deferred to M2.** The test suite sends no tokens, so M1 runs the API unauthenticated on the private compose network (DuckDB trusts the control plane — per `AUTH_MODULE.md` that trust is the design anyway). SPEC-038..040 remain `draft`."
+        },
+        {
+          "text": "**Oban from the start, no in-memory job shortcuts.** The async, cancel and retry tests (API-021..025, API-031..037) need durable jobs; an in-memory registry would just be thrown away at M2."
+        },
+        {
+          "text": "**Sync/async threshold enforced Phoenix-side.** Tests force the async path with `timeout_ms: 1`; the query controller forwards to DuckDB with that budget and converts overrun into an Oban job + 202."
+        },
+        {
+          "text": "**Oban state → API status vocabulary mapping.** Oban's available/executing/completed/discarded/cancelled map to the contract's queued/running/succeed/failed/cancelled (+ `retrying` on retry enqueue), defined in one place in the job context."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Implementation Tasks"
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 1: Compose repair + MinIO bootstrap"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `docker-compose.yml`, `nginx-duckdb.conf` (new, profile-gated), `duckdb-service/Dockerfile` (placeholder until Task 5)"
+        },
+        {
+          "text": "**Description**: make `docker-compose up` startable and provision storage."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "Move `duckdb-2` + `duckdb-lb` behind `profiles: [\"scale\"]`; delete the second 5432 publish",
+              "ordered": false
+            },
+            {
+              "text": "App env: `DUCKDB_HOST: duckdb-1`, `DUCKDB_PORT: 6321`; add `depends_on: minio: service_healthy`",
+              "ordered": false
+            },
+            {
+              "text": "MinIO images are gone from Docker Hub (Oct 2025) — S3 is now SeaweedFS 4.56 (`server -s3`, gateway :8333) with an `s3-init` one-shot (aws-cli 2.42.2) creating bucket `phoenix-lake` + `staging/` prefix",
+              "ordered": false
+            },
+            {
+              "text": "`nginx-duckdb.conf`: simple upstream over the two duckdb services (used only under the `scale` profile)",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: none"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 2: Ecto migrations + app metadata schema"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `app/priv/repo/migrations/*`, `app/priv/repo/seeds.exs`"
+        },
+        {
+          "text": "**Description**: Postgres schema for metadata + Oban."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "`databases`, `tables`, `columns` metadata tables (names match the CRUD contract in `docs/openapi.yaml`)",
+              "ordered": false
+            },
+            {
+              "text": "Oban jobs table via `Oban.Migrations`",
+              "ordered": false
+            },
+            {
+              "text": "Seed the three DuckLake catalog rows (landing, refining, reporting)",
+              "ordered": false
+            },
+            {
+              "text": "DuckLake catalog ATTACH happens in the DuckDB service boot (Task 5), not here",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: none"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 3: Phoenix core `lib/`"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `app/lib/phoenix_lake/{application.ex, repo.ex}`, `app/lib/phoenix_lake_web/{endpoint.ex, router.ex, telemetry.ex, controllers/health_controller.ex, controllers/fallback_controller.ex}`"
+        },
+        {
+          "text": "**Description**: the missing application — endpoint, `/v1` JSON pipeline, health, error shaping."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "Router: `/v1` scope with `accepts: [\"json\"]`; health route first",
+              "ordered": false
+            },
+            {
+              "text": "Error JSON: 400 for malformed JSON (API-038), 404 for unknown route (API-039), matching openapi error shapes",
+              "ordered": false
+            },
+            {
+              "text": "Application supervisor: Repo + Oban (queues `interactive`, `ingest`; `transform`/`maintenance` can wait)",
+              "ordered": false
+            },
+            {
+              "text": "Makes `mix test` compile; greens `health_controller_test.exs`",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: 2"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 4: Metadata CRUD (databases, tables)"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `app/lib/phoenix_lake/catalog.ex` (context), `app/lib/phoenix_lake/schemas/*.ex`, `app/lib/phoenix_lake_web/controllers/{database_controller,table_controller}.ex`"
+        },
+        {
+          "text": "**Description**: full CRUD for databases and tables against Postgres metadata."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "Validation → 400: missing name (API-007), missing columns (API-019)",
+              "ordered": false
+            },
+            {
+              "text": "Unknown id → 404: API-005, API-010, API-015, API-018",
+              "ordered": false
+            },
+            {
+              "text": "Echo rules per contract: created resource echoes name/database/columns",
+              "ordered": false
+            },
+            {
+              "text": "Greens controller tests + API-003..019, API-038, API-039",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: 3"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 5: DuckDB service v0"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `duckdb-service/{Cargo.toml, Dockerfile, src/main.rs, src/query.rs, src/jobs.rs, src/catalog.rs}`"
+        },
+        {
+          "text": "**Description**: minimal Rust/Axum compute service — the longest pole."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "`POST /query` — execute SQL, return `{columns, rows, row_count}` honoring a timeout budget; `SELECT 1` and `generate_series` must work against the landing attachment",
+              "ordered": false
+            },
+            {
+              "text": "`POST /jobs` / `GET /jobs/:id` / `POST /jobs/:id/cancel` — in-process registry (single replica, per decisions)",
+              "ordered": false
+            },
+            {
+              "text": "Boot: ATTACH DuckLake catalogs (landing/refining/reporting) on Postgres + MinIO endpoint (http, path-style)",
+              "ordered": false
+            },
+            {
+              "text": "Memory/thread limits from env (compose already sets them)",
+              "ordered": false
+            },
+            {
+              "text": "Update Task 1's placeholder Dockerfile (multi-stage rust build)",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: 1, 2"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 6: Query + job endpoints (Oban wiring)"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `app/lib/phoenix_lake_web/controllers/{query_controller,job_controller}.ex`, `app/lib/phoenix_lake/workers/query_worker.ex`, `app/lib/phoenix_lake/duckdb_client.ex`"
+        },
+        {
+          "text": "**Description**: wire the API layer to the data plane."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "Sync path: forward with `timeout_ms`; overrun → enqueue Oban job, return 202 + `job_id` (API-021)",
+              "ordered": false
+            },
+            {
+              "text": "`GET /query/:job_id` poll → terminal `succeed` + `result` (API-023); unknown id → 404 (API-025)",
+              "ordered": false
+            },
+            {
+              "text": "Cancel (API-024), `/job` listing + status/queue filters (API-031..033), get (API-034), unknown 404 (API-035), cancel (API-036), retry (API-037)",
+              "ordered": false
+            },
+            {
+              "text": "Status mapping module (Oban → queued/running/succeed/failed/cancelled/ retrying) in one place",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: 5"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 7: Ingest pipeline"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `app/lib/phoenix_lake_web/controllers/ingest_controller.ex`, `app/lib/phoenix_lake/workers/ingest_worker.ex`, `app/lib/phoenix_lake/s3.ex`"
+        },
+        {
+          "text": "**Description**: Parquet upload → staging → landing."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "Multipart to MinIO `staging/`, 202 + `job_id` (API-026); missing file → 400/422 (API-027)",
+              "ordered": false
+            },
+            {
+              "text": "Worker: read Parquet from staging, register into the landing catalog table, report row counts",
+              "ordered": false
+            },
+            {
+              "text": "Status poll (API-028), cancel (API-029), unknown 404 (API-030)",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: 5, 6"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 4,
+      "text": "Task 8: CI unskip + verified flip + doc sync"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**File**: `.github/workflows/api-tests.yml`, `specs/spec.yml`, `README.md`"
+        },
+        {
+          "text": "**Description**: close the loop."
+        },
+        {
+          "text": "**Details**:",
+          "items": [
+            {
+              "text": "api-tests.yml: build + start the compose stack (app + duckdb-service), remove the `exit 0` skip guard",
+              "ordered": false
+            },
+            {
+              "text": "Flip spec statuses per green aspect (`test-first → verified`), re-render `specs/spec.html` in the same commit (Spec Gate enforces freshness)",
+              "ordered": false
+            },
+            {
+              "text": "README: add `specs/` + `scripts/` to the project structure table",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**Status**: complete"
+        },
+        {
+          "text": "**Depends on**: 4, 6, 7"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Checkpoints"
+    },
+    {
+      "type": "table",
+      "header": [
+        "After",
+        "Command",
+        "Tests green"
+      ],
+      "rows": [
+        [
+          "Task 4",
+          "`python3 tests/test_api.py -k \"health or database or table or Errors\"` — plus `pytest -k invalid_json/unknown_path`",
+          "21/39"
+        ],
+        [
+          "Task 6",
+          "`-k \"query or job\"`",
+          "34/39"
+        ],
+        [
+          "Task 7",
+          "`-k ingest`",
+          "39/39"
+        ],
+        [
+          "Task 8",
+          "full suite in CI",
+          "done"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Testing Strategy"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "The contract suites already exist — no new tests authored in M1: `tests/test_api.py` (39 anchored, spec-linked), `app/test/*_controller_test.exs` (5 files), `validate_openapi.py`"
+        },
+        {
+          "text": "Per task: `cd app && mix test` after each Phoenix task; compose-up + `-k <group>` slice at each checkpoint"
+        },
+        {
+          "text": "Spec Gate (`specs.yml` workflow) before every push; it fails on uncovered test ids and stale `spec.html`"
+        },
+        {
+          "text": "Order risk to watch: DuckDB service (Task 5) is the longest pole — start it in parallel with Tasks 2–4 if sequencing allows"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Integration Points"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "`docs/openapi.yaml` is the response-shape contract — implementation reads from it, never invents shapes; `validate_openapi.py` guards it"
+        },
+        {
+          "text": "`specs/spec.yml` phase badges (2/4) track IMPLEMENTATION_HIERARCHY progress; Task 8's status flip is the dashboard going green"
+        },
+        {
+          "text": "`architecture/ducklake-control-plane/03-duckdb-service.md` and `06-data-flows.md` govern the service's internal design; deviate only with a note back into those docs"
+        },
+        {
+          "text": "Phase 6–8 (LiveView UI, dbt, hardening) are explicitly out of scope for M1"
+        }
+      ]
+    }
+  ],
+  "page": "first-green-run",
+  "title": "First Green Run — Phoenix Lake",
+  "subtitle": "The day the whole stack went green end to end.",
+  "active": "first-green-run.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/first-green-run.json",
+  "source_name": "docs-src/first-green-run.json"
+}

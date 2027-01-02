@@ -1,0 +1,427 @@
+{
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Long-term implementation plan derived from the architecture docs. Each phase depends on the previous ones."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Dependency Graph"
+    },
+    {
+      "type": "code",
+      "lang": "",
+      "text": "Phase 1 ──→ Phase 2 ──→ Phase 4 ──→ Phase 6\n                ↓           ↑\n            Phase 3 ────────┘\n                ↓\n            Phase 5 ──→ Phase 7\n                            ↓\n                        Phase 8"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Phases"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 1: Foundation (no external dependencies)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Infrastructure that everything else runs on."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "**Postgres schema**",
+          "items": [
+            {
+              "text": "App metadata tables (users, sessions, grants)",
+              "ordered": false
+            },
+            {
+              "text": "Oban jobs table",
+              "ordered": false
+            },
+            {
+              "text": "DuckLake catalog init (landing, refining, reporting)",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**S3 bucket setup**",
+          "items": [
+            {
+              "text": "`staging/`",
+              "ordered": false
+            },
+            {
+              "text": "`landing/`",
+              "ordered": false
+            },
+            {
+              "text": "`refining/`",
+              "ordered": false
+            },
+            {
+              "text": "`reporting/`",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "**docker-compose.yml** (Postgres + MinIO)"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 2: Phoenix Core (control plane skeleton)"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Elixir/Phoenix app that coordinates everything."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Phoenix app scaffolding"
+        },
+        {
+          "text": "Router + JSON API pipeline"
+        },
+        {
+          "text": "**Auth**",
+          "items": [
+            {
+              "text": "Token-based API auth (bcrypt hash, prefix lookup)",
+              "ordered": false
+            },
+            {
+              "text": "IdP integration via [Assent](https://hexdocs.pm/assent) (Google, WorkOS, Okta)",
+              "ordered": false
+            },
+            {
+              "text": "Session-based auth for browser login",
+              "ordered": false
+            },
+            {
+              "text": "User provisioning from IdP groups → role mapping",
+              "ordered": false
+            },
+            {
+              "text": "Grant system (database/table-level permissions)",
+              "ordered": false
+            },
+            {
+              "text": "Auth + Authorize plugs",
+              "ordered": false
+            }
+          ]
+        },
+        {
+          "text": "Health endpoint"
+        },
+        {
+          "text": "Ecto repos (app metadata)"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 3: DuckDB Service (compute engine)"
+    },
+    {
+      "type": "paragraph",
+      "text": "The highest-complexity component. Long-running process that executes all CPU/memory-heavy work."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "HTTP server (Rust/Axum)"
+        },
+        {
+          "text": "Read path (query → Parquet scan → response)"
+        },
+        {
+          "text": "Write path (ingest → Parquet write → catalog commit)"
+        },
+        {
+          "text": "Per-query memory/time limits"
+        },
+        {
+          "text": "Postgres catalog connection"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 4: API Layer (wire Phoenix ↔ DuckDB)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Connects the control plane to the data plane. All OpenAPI endpoints."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "`POST /query` (sync + async routing)"
+        },
+        {
+          "text": "`GET /query/:job_id` (poll results)"
+        },
+        {
+          "text": "`POST /ingest` (file upload → staging)"
+        },
+        {
+          "text": "`GET /ingest/:job_id` (poll status)"
+        },
+        {
+          "text": "Database CRUD (list, create, get, update, delete)"
+        },
+        {
+          "text": "Table CRUD (list, create, get, update, delete)"
+        },
+        {
+          "text": "Job management (list, get, cancel, retry)"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 5: Background Jobs (Oban)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Async execution engine backed by Postgres."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Ingestion worker (staging → landing)"
+        },
+        {
+          "text": "Query worker (async execution)"
+        },
+        {
+          "text": "dbt transformation worker"
+        },
+        {
+          "text": "Compaction worker"
+        },
+        {
+          "text": "Queue isolation (interactive, ingest, transform, maintenance)"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 6: LiveView UI"
+    },
+    {
+      "type": "paragraph",
+      "text": "Interactive browser-based interface."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Dashboard (job status, system health)"
+        },
+        {
+          "text": "Query builder + results viewer"
+        },
+        {
+          "text": "Dataset browser (databases, tables, schemas)"
+        },
+        {
+          "text": "Job monitor (live updates via PubSub)"
+        },
+        {
+          "text": "Ingestion status tracker"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 7: dbt Integration"
+    },
+    {
+      "type": "paragraph",
+      "text": "User-provided dbt models executed by the platform."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Git repo sync (GitHub/GitLab webhooks)"
+        },
+        {
+          "text": "`ducklake.yml` provisioning (landing/refining/reporting catalogs + retention)"
+        },
+        {
+          "text": "`profiles.yml` generation (custom adapter → DuckDB service over HTTP)"
+        },
+        {
+          "text": "dbt run orchestration (`transform` queue, per-project uniqueness)"
+        },
+        {
+          "text": "Model validation (`source()` → landing, `ref()` → refining/reporting)"
+        },
+        {
+          "text": "`external` materialization for reporting (Parquet to `s3://.../reporting/`)"
+        },
+        {
+          "text": "Test-result surfacing (`dbt build` tests in the LiveView UI)"
+        },
+        {
+          "text": "Snapshot management + retention (maintenance queue)"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Phase 8: Production Hardening"
+    },
+    {
+      "type": "paragraph",
+      "text": "Operational readiness."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        {
+          "text": "Observability (Telemetry, Prometheus, Grafana)"
+        },
+        {
+          "text": "Rate limiting + circuit breaker"
+        },
+        {
+          "text": "Backup/restore for Postgres"
+        },
+        {
+          "text": "S3 lifecycle policies"
+        },
+        {
+          "text": "HPA/ECS auto-scaling for DuckDB reads"
+        },
+        {
+          "text": "Load testing + capacity planning"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Critical Path"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fastest path to a working system:"
+    },
+    {
+      "type": "code",
+      "lang": "",
+      "text": "Phase 1 → Phase 2 → Phase 3 → Phase 4"
+    },
+    {
+      "type": "paragraph",
+      "text": "Once the API layer works end-to-end, everything else (UI, jobs, dbt, hardening) builds on top. Phase 3 (DuckDB Service) is the highest complexity and longest pole."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Components by Complexity"
+    },
+    {
+      "type": "table",
+      "header": [
+        "Component",
+        "Complexity",
+        "Language",
+        "Rationale"
+      ],
+      "rows": [
+        [
+          "Postgres schema",
+          "Low",
+          "SQL",
+          "Standard migrations"
+        ],
+        [
+          "S3 setup",
+          "Low",
+          "Config",
+          "Bucket + lifecycle policies"
+        ],
+        [
+          "Phoenix app",
+          "Medium",
+          "Elixir",
+          "Standard Phoenix scaffolding"
+        ],
+        [
+          "DuckDB service",
+          "**High**",
+          "Rust",
+          "DuckDB integration, concurrency, memory management"
+        ],
+        [
+          "API layer",
+          "Medium",
+          "Elixir",
+          "Phoenix controllers, query routing"
+        ],
+        [
+          "Oban jobs",
+          "Medium",
+          "Elixir",
+          "Workers, queues, retry logic"
+        ],
+        [
+          "LiveView UI",
+          "Medium",
+          "Elixir",
+          "Components, PubSub, real-time updates"
+        ],
+        [
+          "dbt integration",
+          "Medium",
+          "Elixir + SQL",
+          "Git sync, execution, validation"
+        ],
+        [
+          "Production hardening",
+          "Low-Medium",
+          "Mixed",
+          "Monitoring, scaling, ops"
+        ]
+      ]
+    }
+  ],
+  "page": "implementation-hierarchy",
+  "title": "Implementation Hierarchy — Phoenix Lake",
+  "subtitle": "Milestone task tree — what built on what.",
+  "active": "implementation-hierarchy.html",
+  "source_url": "https://github.com/TRANTANKHOA/phoenix-lake/blob/main/docs-src/implementation-hierarchy.json",
+  "source_name": "docs-src/implementation-hierarchy.json"
+}
