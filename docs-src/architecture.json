@@ -131,7 +131,8 @@
       "text": "Why each boundary exists"
     },
     {
-      "type": "paragraph",
+      "type": "callout",
+      "variant": "blue",
       "text": "**Why isolate DuckDB from the BEAM.** The BEAM is excellent at concurrency, messaging, and I/O, and deliberately bad at letting one task monopolise the machine. A large analytical scan is exactly that kind of task. Embedding DuckDB directly in the Phoenix node would let one heavy query degrade the scheduler for every connected user. Running DuckDB as a separate HTTP service keeps the web tier responsive and lets the two scale on different axes."
     },
     {

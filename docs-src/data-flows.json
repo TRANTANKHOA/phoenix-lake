@@ -168,6 +168,11 @@
       "text": "All transformations go through dbt. Users write models that read from landing, transform, and write to refining or reporting. Each dbt run is an Oban job on   the `transform` queue: DuckDB executes the model SQL, writes Parquet, and publishes a new DuckLake snapshot in one transaction."
     },
     {
+      "type": "callout",
+      "variant": "blue",
+      "text": "dbt models source from **landing**, write to **refining** or **reporting**. Each model write publishes a new DuckLake snapshot — the same write-then-publish invariant as ingestion."
+    },
+    {
       "type": "paragraph",
       "text": "dbt runs are triggered by:"
     },

@@ -206,6 +206,27 @@
       "text": "Why this is cheap and scalable"
     },
     {
+      "type": "stats",
+      "items": [
+        {
+          "num": "3",
+          "label": "Storage backends"
+        },
+        {
+          "num": "3",
+          "label": "Enforced layers"
+        },
+        {
+          "num": "∞",
+          "label": "Storage scale"
+        },
+        {
+          "num": "0",
+          "label": "Coordination overhead"
+        }
+      ]
+    },
+    {
       "type": "html",
       "text": "<div class=\"info info-green\">Storage is cheap and scalable. Data volume grows independently of compute. No coordination overhead between readers — they each read immutable files.</div>"
     },

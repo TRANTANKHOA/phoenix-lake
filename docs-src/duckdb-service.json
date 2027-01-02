@@ -9,6 +9,11 @@
       "text": "The DuckDB service is the compute engine. It handles all CPU- and memory-heavy work: queries, ingestion, transformation, and maintenance. Phoenix is the control plane; Oban is the scheduler; DuckDB is where the work happens."
     },
     {
+      "type": "callout",
+      "variant": "invariant",
+      "text": "**Security invariant:** DuckDB has no authentication, no authorization, no user concept. It executes whatever SQL Phoenix sends. Phoenix is the single enforcement point — one boundary, checked once."
+    },
+    {
       "type": "html",
       "text": "<div class=\"stat-grid\">\n  <div class=\"stat\"><span class=\"num\">1</span><span class=\"label\">DuckDB process</span></div>\n  <div class=\"stat\"><span class=\"num\">2</span><span class=\"label\">Paths (read/write)</span></div>\n  <div class=\"stat\"><span class=\"num\">0</span><span class=\"label\">Auth in DuckDB</span></div>\n  <div class=\"stat\"><span class=\"num\">∞</span><span class=\"label\">Concurrent readers</span></div>\n</div>"
     },

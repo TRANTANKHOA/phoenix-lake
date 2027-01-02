@@ -50,7 +50,8 @@
       ]
     },
     {
-      "type": "paragraph",
+      "type": "callout",
+      "variant": "blue",
       "text": "The three catalogs (landing, refining, reporting) are created automatically by the platform from the template YAML."
     },
     {

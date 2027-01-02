@@ -334,6 +334,11 @@
       "text": "**Proposed, not yet built.** Pool defaults and the PgBouncer posture are the reference configuration; finalize `DB_POOL_SIZE` and Postgres `max_connections` against the real pod count and Oban concurrency at scaffold time."
     },
     {
+      "type": "callout",
+      "variant": "invariant",
+      "text": "**Write-then-publish.** Parquet files are written to S3 first, then the catalog is updated in a single Postgres transaction. Readers see either the old snapshot or the new one — never a partial state."
+    },
+    {
       "type": "html",
       "text": "<div class=\"diagram\">\n  <p class=\"diagram-title\">Write-then-publish invariant</p>\n  <div class=\"mermaid\">\nsequenceDiagram\n    participant Oban as \"Oban Worker (Phoenix)\"\n    participant LB as Load Balancer\n    participant DuckDB as DuckDB Service\n    participant Storage as \"S3 / Local\"\n    participant Postgres\n\n    Oban->>LB: 1. submit SQL (COPY INTO, etc.)\n    LB->>DuckDB: 2. route to container\n    DuckDB->>Storage: 3. write Parquet files\n    Storage-->>DuckDB: files persisted\n\n    DuckDB->>Postgres: 4. BEGIN transaction\n    DuckDB->>Postgres: 5. insert file refs into catalog\n    DuckDB->>Postgres: 6. create new snapshot (version N+1)\n    DuckDB->>Postgres: 7. update registry (row_count, size_bytes)\n    Postgres-->>DuckDB: COMMIT\n\n    DuckDB-->>LB: 8. success\n    LB-->>Oban: 9. job complete\n  </div>\n</div>"
     },
@@ -349,6 +354,27 @@
       "type": "heading",
       "level": 2,
       "text": "Why one Postgres"
+    },
+    {
+      "type": "stats",
+      "items": [
+        {
+          "num": "1",
+          "label": "Postgres instance"
+        },
+        {
+          "num": "2",
+          "label": "Logical roles"
+        },
+        {
+          "num": "3",
+          "label": "DuckLake catalogs"
+        },
+        {
+          "num": "0",
+          "label": "Separate catalog services"
+        }
+      ]
     },
     {
       "type": "html",
